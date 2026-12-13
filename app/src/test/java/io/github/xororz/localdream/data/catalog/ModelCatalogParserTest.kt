@@ -19,12 +19,12 @@ class ModelCatalogParserTest {
     }
 
     @Test
-    fun builtInCatalogParsesAll21ModelsAnd2UpscalersWithoutRejections() {
+    fun builtInCatalogParsesAll28ModelsAnd2UpscalersWithoutRejections() {
         val doc = ModelCatalogParser.parse(loadBuiltInCatalogJson()).getOrThrow()
 
         assertEquals(ModelCatalogParser.SUPPORTED_SCHEMA_VERSION, doc.schemaVersion)
         assertTrue("Expected zero rejected entries, got: ${doc.rejected}", doc.rejected.isEmpty())
-        assertEquals(21, doc.models.size)
+        assertEquals(28, doc.models.size)
         assertEquals(2, doc.upscalers.size)
 
         val expectedIds = listOf(
@@ -35,6 +35,13 @@ class ModelCatalogParserTest {
             "qwen_image_2_1",
             "qwen_image_2_1_turbo",
             "krea_2_turbo",
+            "flux2_klein_base_4b",
+            "flux2_klein_base_9b",
+            "anima_base_v1_turbo",
+            "anima_novaanime_v3_turbo",
+            "anima_cyberrealistic_v3_turbo",
+            "illustrious_v17_dmd2",
+            "animagine_v4",
             "illustrious_v16",
             "illustrious_v16_dmd2",
             "cyber_realistic_v10",
@@ -52,6 +59,10 @@ class ModelCatalogParserTest {
         )
         assertEquals(expectedIds, doc.models.map { it.id })
         assertEquals(listOf("upscaler_anime", "upscaler_realistic"), doc.upscalers.map { it.id })
+
+        val animaBase = doc.models.first { it.id == "anima_base_v1_turbo" }
+        assertTrue(animaBase.isAnima)
+        assertEquals(64, animaBase.fileSha256?.length)
 
         val qwen = doc.models.first { it.id == "qwen_image_2_1" }
         assertEquals(listOf("dit.gguf"), qwen.legacyCleanupFiles)
@@ -163,7 +174,7 @@ class ModelCatalogParserTest {
         val remote = ModelCatalogParser.parse(remoteJson, isFromRemote = true).getOrThrow()
         val merged = ModelCatalogParser.merge(baseline, remote)
 
-        assertEquals(22, merged.models.size)
+        assertEquals(29, merged.models.size)
         assertEquals("Anything V5.0 (Updated)", merged.models.first { it.id == "anythingv5cpu" }.name)
         assertEquals("custom_remote_sdxl", merged.models.last().id)
         assertEquals("2026-12-20", merged.updatedAt)

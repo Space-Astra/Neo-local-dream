@@ -540,6 +540,182 @@
       }
     },
     {
+      "id": "flux2_klein_base_4b",
+      "name": "FLUX.2 Klein 4B Base",
+      "descriptionResKey": "flux2_klein_base_4b_description",
+      "description": "Undistilled FLUX.2 Klein 4B Base DiT model for higher prompt adherence and fine control (shares LLM & VAE with Klein 4B).",
+      "backendType": "klein",
+      "ditKind": "klein",
+      "generationSize": 1024,
+      "approximateSize": "6.7GB",
+      "socGate": "dit_8550",
+      "markerFile": "KLEIN",
+      "defaults": {
+        "prompt": "a lovely cat wearing black sunglasses, studio photo,",
+        "negativePrompt": "",
+        "steps": 20.0,
+        "cfg": 4.0,
+        "scheduler": "euler",
+        "denoiseStrength": 1.0
+      },
+      "variants": {
+        "default": {
+          "label": "FP8",
+          "approximateSize": "6.7GB",
+          "files": [
+            {
+              "remote": "black-forest-labs/FLUX.2-klein-base-4b-fp8/resolve/main/flux-2-klein-base-4b-fp8.safetensors",
+              "local": "dit.safetensors",
+              "sha256": "44bab3a86fe98b85d21dd2a4729ebdc3ae51fb8a39f76e457e18c724219e6840"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/llm.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_klein_4b"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_flux2_klein"
+            },
+            {
+              "remote": "Qwen/Qwen3-4B/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_4b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "flux2_klein_base_9b",
+      "name": "FLUX.2 Klein 9B Base",
+      "descriptionResKey": "flux2_klein_base_9b_description",
+      "description": "Undistilled FLUX.2 Klein 9B Base DiT model in Q4_0 GGUF format (shares Qwen3-8B LLM & VAE with Klein 9B).",
+      "backendType": "klein",
+      "ditKind": "klein",
+      "generationSize": 1024,
+      "approximateSize": "10.8GB",
+      "socGate": "dit_8550",
+      "markerFile": "KLEIN",
+      "defaults": {
+        "prompt": "a lovely cat wearing black sunglasses, studio photo,",
+        "negativePrompt": "",
+        "steps": 20.0,
+        "cfg": 4.0,
+        "scheduler": "euler",
+        "denoiseStrength": 1.0
+      },
+      "variants": {
+        "default": {
+          "label": "Q4_0 GGUF",
+          "approximateSize": "10.8GB",
+          "files": [
+            {
+              "remote": "leejet/FLUX.2-klein-base-9B-GGUF/resolve/main/flux-2-klein-base-9b-Q4_0.gguf",
+              "local": "dit.gguf",
+              "sha256": "53aa0e4b079af15499243b12bf5505dca37cf08000cc84b2502e130a7e0a4807"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_8b_q4_0"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_flux2_klein"
+            },
+            {
+              "remote": "Qwen/Qwen3-8B/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_8b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "anima_base_v1_turbo",
+      "name": "Anima Base v1 Turbo",
+      "descriptionResKey": "anima_base_v1_description",
+      "description": "Anima QNN NPU Turbo base model for fast 1024px anime & illustration synthesis on Snapdragon 8 Gen 3+.",
+      "backendType": "anima",
+      "generationSize": 1024,
+      "approximateSize": "4.0GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/anima-qnn/resolve/main/anima_base_v1_turbo_qnn2.28_8gen3.zip",
+      "sha256": "c9e21f7bd437581502088af62cdd0eb3c15c51d317a81e60ee2207b6f664b942",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, silver hair, detailed eyes, starry sky,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, blurry, watermark,"
+      }
+    },
+    {
+      "id": "anima_novaanime_v3_turbo",
+      "name": "Anima NovaAnime v3 Turbo",
+      "descriptionResKey": "anima_novaanime_v3_description",
+      "description": "High-detail anime checkpoint converted for Snapdragon NPU Anima runtime.",
+      "backendType": "anima",
+      "generationSize": 1024,
+      "approximateSize": "4.0GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/anima-qnn/resolve/main/novaanime_v3_turbo_qnn2.28_8gen3.zip",
+      "sha256": "77e6de27cd1e9fbe36f5a3f05f63ceed516573ee0d0a47905bd11b1f8725e266",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, vibrant anime illustration, sunlight through leaves,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, blurry, watermark,"
+      }
+    },
+    {
+      "id": "anima_cyberrealistic_v3_turbo",
+      "name": "Anima CyberRealistic v3 Turbo",
+      "descriptionResKey": "anima_cyberrealistic_v3_description",
+      "description": "Photorealistic Anima QNN Turbo model for fast 1024px portraits and scenes on Snapdragon NPU.",
+      "backendType": "anima",
+      "generationSize": 1024,
+      "approximateSize": "4.5GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/anima-qnn/resolve/main/cyberrealistic_v3_turbo_qnn2.28_8gen3.zip",
+      "sha256": "a2d3526981239e1e24bea1c469422e142926a35736f33d0bbb427a462f51ca74",
+      "defaults": {
+        "prompt": "RAW photo, masterpiece, photorealistic portrait, soft natural window lighting, 85mm lens,",
+        "negativePrompt": "cartoon, anime, lowres, worst quality, low quality, blurry, watermark, deformed,"
+      }
+    },
+    {
+      "id": "illustrious_v17_dmd2",
+      "name": "Illustrious v17 DMD2",
+      "descriptionResKey": "illustrious_v17_dmd2_description",
+      "description": "Updated Illustrious v17 distilled few-step SDXL model for Snapdragon NPU.",
+      "backendType": "sdxl",
+      "generationSize": 1024,
+      "approximateSize": "3.5GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/sdxl-qnn/resolve/main/illustrious_v17_dmd2_qnn2.28_8gen3.zip",
+      "sha256": "cff319cfae9dd357e33d61e7c82df2f89ecb3df917e7debf857a11cbeeb1ae44",
+      "defaults": {
+        "prompt": "1girl, solo, blue twintails, very long hair, bangs, blue eyes, masterpiece, best quality",
+        "negativePrompt": "lowres, bad anatomy, bad hands, missing fingers, extra fingers, worst quality, low quality, watermark,"
+      }
+    },
+    {
+      "id": "animagine_v4",
+      "name": "Animagine XL v4",
+      "descriptionResKey": "animagine_v4_description",
+      "description": "Animagine XL v4 anime model compiled for Snapdragon NPU QNN runtime.",
+      "backendType": "sdxl",
+      "generationSize": 1024,
+      "approximateSize": "3.5GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/sdxl-qnn/resolve/main/animagine_v4_qnn2.28_8gen3.zip",
+      "sha256": "2a634b3f82040d165ef3ac5fafa09850a04e76428742abd4a86488d8f9ae7879",
+      "defaults": {
+        "prompt": "1girl, solo, anime key visual, dynamic lighting, masterpiece, high score, great score",
+        "negativePrompt": "lowres, bad anatomy, bad hands, text, error, missing fingers, worst quality, low quality, watermark,"
+      }
+    },
+    {
       "id": "illustrious_v16",
       "name": "Illustrious v16",
       "descriptionResKey": "illustriousv16_description",

@@ -643,4 +643,31 @@
     <string name="hf_token_label">Bearer Token</string>
     <string name="hf_token_saved">已保存 HuggingFace 令牌</string>
     <string name="hf_token_cleared">已清除 HuggingFace 令牌</string>
+
+    <!-- Phase 2: Tier 1 Models, Variant Picker & Custom DiT Assembly Wizard -->
+    <string name="flux2_klein_base_4b_description">未蒸馏版 FLUX.2 Klein 4B Base（20 步，CFG 4），可控性更高，与 Klein 4B 共享 LLM 与 VAE。</string>
+    <string name="flux2_klein_base_9b_description">未蒸馏版 FLUX.2 Klein 9B Base（Q4_0 GGUF，20 步，CFG 4），与 Klein 9B 共享 Qwen3-8B 与 VAE。</string>
+    <string name="anima_base_v1_description">Anima Base v1 Turbo 骁龙 8 Gen 3+ NPU 专版，支持 1024px 高速二次元生图。</string>
+    <string name="anima_novaanime_v3_description">NovaAnime v3 Turbo 骁龙 8 Gen 3+ Anima NPU 高画质二次元模型。</string>
+    <string name="anima_cyberrealistic_v3_description">CyberRealistic v3 Turbo 骁龙 8 Gen 3+ Anima NPU 写实摄影模型。</string>
+    <string name="illustrious_v17_dmd2_description">Illustrious v17 蒸馏加速（DMD2）SDXL 模型，适用于骁龙 8 Gen 3+ NPU。</string>
+    <string name="animagine_v4_description">Animagine XL v4 动漫 SDXL 模型，适用于骁龙 8 Gen 3+ NPU。</string>
+
+    <string name="download_enqueue_title">加入下载队列</string>
+    <string name="download_enqueue_hint">当前已有任务正在下载，是否将“%1$s”加入等待队列并在完成后自动开始？</string>
+    <string name="download_enqueue_action">加入队列</string>
+    <string name="download_variant_picker_title">权重精度变体</string>
+
+    <string name="add_custom_dit_model">组装自定义 DiT 模型</string>
+    <string name="custom_dit_dialog_title">组装自定义 DiT 模型包</string>
+    <string name="custom_dit_dialog_hint">可选择本地权重文件，或直接复用已安装的共享 LLM / VAE / Tokenizer 组件（内部存储零额外占用）。</string>
+    <string name="custom_dit_arch_label">DiT 架构类型</string>
+    <string name="custom_dit_slot_dit">DiT 主干权重（.safetensors / .gguf）</string>
+    <string name="custom_dit_slot_llm">文本编码器 LLM（llm.gguf）</string>
+    <string name="custom_dit_slot_vision">视觉投影器（llm_vision.gguf）</string>
+    <string name="custom_dit_slot_vae">VAE 解码器（vae.safetensors）</string>
+    <string name="custom_dit_slot_tokenizer">分词器（tokenizer.json）</string>
+    <string name="custom_dit_pick_file">选择本地文件</string>
+    <string name="custom_dit_not_selected">尚未选择</string>
+    <string name="custom_dit_reusing_shared">复用共享组件 %1$s（%2$s）</string>
 </resources>

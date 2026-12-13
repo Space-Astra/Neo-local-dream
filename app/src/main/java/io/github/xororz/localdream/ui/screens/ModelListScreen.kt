@@ -254,11 +254,13 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
 
     var showCustomModelDialog by remember { mutableStateOf(false) }
     var showCustomNpuModelDialog by remember { mutableStateOf(false) }
+    var showCustomDitModelDialog by remember { mutableStateOf(false) }
     var isConverting by remember { mutableStateOf(false) }
     var conversionProgress by remember { mutableStateOf("") }
     var extractByteProgress by remember { mutableStateOf<ExtractByteProgress?>(null) }
 
     val modelRepository = remember { ModelRepository.getInstance(context) }
+    val generationPreferences = remember { GenerationPreferences(context) }
     val upscalerRepository = remember { UpscalerRepository.getInstance(context) }
     val remoteRepository = remember { RemoteRepository.getInstance(context) }
     val inventoryRepository = remember { AssetInventoryRepository.getInstance(context) }
@@ -620,6 +622,36 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
         )
     }
 
+    if (showCustomDitModelDialog) {
+        CustomDitModelDialog(
+            context = context,
+            existingIds = modelRepository.models.map { it.id }.toSet(),
+            onDismiss = { showCustomDitModelDialog = false },
+            onAssemble = { request ->
+                showCustomDitModelDialog = false
+                scope.launch {
+                    isConverting = true
+                    conversionProgress = request.modelName
+                    val res = assembleCustomDitModel(
+                        context = context,
+                        request = request,
+                        onProgress = { fileName -> conversionProgress = fileName },
+                    )
+                    isConverting = false
+                    res.onSuccess {
+                        modelRepository.refreshAllModels()
+                        inventoryRepository.refresh()
+                        snackbarHostState.showSnackbar(msgNpuModelAddedSuccess)
+                    }.onFailure { err ->
+                        snackbarHostState.showSnackbar(
+                            msgNpuModelAddFailed.format(err.message ?: ""),
+                        )
+                    }
+                }
+            },
+        )
+    }
+
     if (showDeleteConfirm && selectedModels.isNotEmpty()) {
         DeleteConfirmDialog(
             selectedCount = selectedModels.size,
@@ -678,43 +710,25 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
     }
 
     showDownloadConfirm?.let { model ->
-        if (downloadingModel != null) {
-            AlertDialog(
-                onDismissRequest = { showDownloadConfirm = null },
-                title = { Text(stringResource(R.string.cannot_download)) },
-                text = { Text(stringResource(R.string.cannot_download_hint)) },
-                confirmButton = {
-                    TextButton(onClick = { showDownloadConfirm = null }) {
-                        Text(stringResource(R.string.confirm))
+        DownloadModelConfirmDialog(
+            model = model,
+            isAnotherDownloadActive = downloadingModel != null,
+            onConfirm = { variantOverrideKey ->
+                showDownloadConfirm = null
+                scope.launch {
+                    if (variantOverrideKey != null) {
+                        generationPreferences.saveModelVariantOverride(model.id, variantOverrideKey)
+                        modelRepository.refreshAllModels()
                     }
-                },
-            )
-        } else {
-            AlertDialog(
-                onDismissRequest = { showDownloadConfirm = null },
-                title = { Text(stringResource(R.string.download_model)) },
-                text = {
-                    Text(stringResource(R.string.download_model_hint, model.name))
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showDownloadConfirm = null
-                            downloadingModel = model
-                            currentProgress = null
-                            model.startDownload(context)
-                        },
-                    ) {
-                        Text(stringResource(R.string.confirm))
+                    if (downloadingModel == null) {
+                        downloadingModel = model
+                        currentProgress = null
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDownloadConfirm = null }) {
-                        Text(stringResource(R.string.cancel))
-                    }
-                },
-            )
-        }
+                    model.startDownload(context, variantOverrideKey)
+                }
+            },
+            onDismiss = { showDownloadConfirm = null },
+        )
     }
 
     Scaffold(
@@ -879,6 +893,17 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                                 label = stringResource(R.string.add_custom_npu_model),
                                 accent = true,
                                 onClick = { showCustomNpuModelDialog = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+
+                    if (page == 2 && !remoteActive && DitEngine.isSupportedDevice()) {
+                        item {
+                            AddModelOutlinedCard(
+                                label = stringResource(R.string.add_custom_dit_model),
+                                accent = true,
+                                onClick = { showCustomDitModelDialog = true },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }

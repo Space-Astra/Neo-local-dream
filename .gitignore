@@ -20,3 +20,5 @@ app/src/main/assets/licenses/qnn-*
 
 app/src/main/cpp/build/
 app/src/main/assets/ditlibs
+
+.gradle-home/

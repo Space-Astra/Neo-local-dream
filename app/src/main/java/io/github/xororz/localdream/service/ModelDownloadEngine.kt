@@ -349,7 +349,6 @@ internal class ModelDownloadEngine(
                     val finalFileBytes = when (decision) {
                         is RangeDecision.AppendFrom -> decision.expectedFinalBytes
                         is RangeDecision.OverwriteFromZero -> decision.expectedFinalBytes
-                        else -> -1L
                     }
 
                     var downloadedFileBytes = startOffset

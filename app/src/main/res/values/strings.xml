@@ -654,4 +654,31 @@
     <string name="hf_token_label">Bearer Token</string>
     <string name="hf_token_saved">HuggingFace token saved</string>
     <string name="hf_token_cleared">HuggingFace token cleared</string>
+
+    <!-- Phase 2: Tier 1 Models, Variant Picker & Custom DiT Assembly Wizard -->
+    <string name="flux2_klein_base_4b_description">Undistilled FLUX.2 Klein 4B Base DiT model (20 steps, CFG 4). Shares LLM &amp; VAE with Klein 4B.</string>
+    <string name="flux2_klein_base_9b_description">Undistilled FLUX.2 Klein 9B Base DiT model in Q4_0 GGUF (20 steps, CFG 4). Shares Qwen3-8B &amp; VAE with Klein 9B.</string>
+    <string name="anima_base_v1_description">Anima Base v1 Turbo compiled for Snapdragon 8 Gen 3+ NPU (1024px fast anime synthesis).</string>
+    <string name="anima_novaanime_v3_description">NovaAnime v3 Turbo converted for Snapdragon 8 Gen 3+ Anima NPU runtime.</string>
+    <string name="anima_cyberrealistic_v3_description">CyberRealistic v3 Turbo photorealistic model for Snapdragon 8 Gen 3+ Anima NPU runtime.</string>
+    <string name="illustrious_v17_dmd2_description">Updated Illustrious v17 distilled DMD2 SDXL model for Snapdragon 8 Gen 3+ NPU.</string>
+    <string name="animagine_v4_description">Animagine XL v4 anime checkpoint for Snapdragon 8 Gen 3+ NPU.</string>
+
+    <string name="download_enqueue_title">Add to Download Queue</string>
+    <string name="download_enqueue_hint">Another download is active. Add %1$s to the queue to start automatically next?</string>
+    <string name="download_enqueue_action">Enqueue</string>
+    <string name="download_variant_picker_title">Weight Precision Variant</string>
+
+    <string name="add_custom_dit_model">Assemble Custom DiT Model</string>
+    <string name="custom_dit_dialog_title">Assemble Custom DiT Package</string>
+    <string name="custom_dit_dialog_hint">Select local weights or reuse existing shared LLM / VAE / Tokenizer components with zero extra space on internal storage.</string>
+    <string name="custom_dit_arch_label">DiT Architecture</string>
+    <string name="custom_dit_slot_dit">DiT Backbone (.safetensors / .gguf)</string>
+    <string name="custom_dit_slot_llm">Text Encoder LLM (llm.gguf)</string>
+    <string name="custom_dit_slot_vision">Vision Projector (llm_vision.gguf)</string>
+    <string name="custom_dit_slot_vae">VAE (vae.safetensors)</string>
+    <string name="custom_dit_slot_tokenizer">Tokenizer (tokenizer.json)</string>
+    <string name="custom_dit_pick_file">Choose Local File</string>
+    <string name="custom_dit_not_selected">Not selected</string>
+    <string name="custom_dit_reusing_shared">Reusing shared %1$s (%2$s)</string>
 </resources>

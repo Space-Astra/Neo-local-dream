@@ -643,4 +643,31 @@
     <string name="hf_token_label">Bearer トークン</string>
     <string name="hf_token_saved">HuggingFace トークンを保存しました</string>
     <string name="hf_token_cleared">HuggingFace トークンを削除しました</string>
+
+    <!-- Phase 2: Tier 1 Models, Variant Picker & Custom DiT Assembly Wizard -->
+    <string name="flux2_klein_base_4b_description">非蒸留 FLUX.2 Klein 4B Base DiT モデル（20 ステップ、CFG 4）。Klein 4B と LLM・VAE を共有します。</string>
+    <string name="flux2_klein_base_9b_description">非蒸留 FLUX.2 Klein 9B Base（Q4_0 GGUF、20 ステップ、CFG 4）。Klein 9B と Qwen3-8B・VAE を共有します。</string>
+    <string name="anima_base_v1_description">Snapdragon 8 Gen 3+ NPU 向け Anima Base v1 Turbo（1024px 高速アニメ生成）。</string>
+    <string name="anima_novaanime_v3_description">Snapdragon 8 Gen 3+ Anima NPU 向け NovaAnime v3 Turbo アニメモデル。</string>
+    <string name="anima_cyberrealistic_v3_description">Snapdragon 8 Gen 3+ Anima NPU 向け CyberRealistic v3 Turbo 実写モデル。</string>
+    <string name="illustrious_v17_dmd2_description">Snapdragon 8 Gen 3+ NPU 向け Illustrious v17 DMD2 高速 SDXL モデル。</string>
+    <string name="animagine_v4_description">Snapdragon 8 Gen 3+ NPU 向け Animagine XL v4 アニメ SDXL モデル。</string>
+
+    <string name="download_enqueue_title">ダウンロードキューに追加</string>
+    <string name="download_enqueue_hint">別のダウンロードが進行中です。%1$s をキューに追加して続けて自動開始しますか？</string>
+    <string name="download_enqueue_action">キューに追加</string>
+    <string name="download_variant_picker_title">量子化・精度バリアント</string>
+
+    <string name="add_custom_dit_model">カスタム DiT モデルを組み立て</string>
+    <string name="custom_dit_dialog_title">カスタム DiT パッケージ組み立て</string>
+    <string name="custom_dit_dialog_hint">ローカルのウェイトを選択するか、インストール済みの共有 LLM / VAE / Tokenizer を追加容量なしで再利用できます。</string>
+    <string name="custom_dit_arch_label">DiT アーキテクチャ</string>
+    <string name="custom_dit_slot_dit">DiT 本体 (.safetensors / .gguf)</string>
+    <string name="custom_dit_slot_llm">テキストエンコーダ LLM (llm.gguf)</string>
+    <string name="custom_dit_slot_vision">ビジョンプロジェクタ (llm_vision.gguf)</string>
+    <string name="custom_dit_slot_vae">VAE (vae.safetensors)</string>
+    <string name="custom_dit_slot_tokenizer">トークナイザー (tokenizer.json)</string>
+    <string name="custom_dit_pick_file">ローカルファイルを選択</string>
+    <string name="custom_dit_not_selected">未選択</string>
+    <string name="custom_dit_reusing_shared">共有コンポーネント %1$s を再利用 (%2$s)</string>
 </resources>
