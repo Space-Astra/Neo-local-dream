@@ -84,6 +84,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.navigation.NavController
@@ -137,6 +138,7 @@ fun SettingsScreen(
     var currentBaseUrl by remember { mutableStateOf("https://huggingface.co/") }
     var tempBaseUrl by remember { mutableStateOf("https://huggingface.co/") }
     var remoteCatalogUrlInput by remember { mutableStateOf("") }
+    var hfTokenInput by remember { mutableStateOf("") }
     var catalogSyncing by remember { mutableStateOf(false) }
     val catalogSyncStatus by catalogRepository.syncStatus.collectAsState()
 
@@ -165,6 +167,8 @@ fun SettingsScreen(
     val msgCatalogSyncSuccess = stringResource(R.string.catalog_sync_success)
     val msgCatalogSyncFailed = stringResource(R.string.catalog_sync_failed)
     val msgCatalogCleared = stringResource(R.string.catalog_remote_cleared)
+    val msgHfTokenSaved = stringResource(R.string.hf_token_saved)
+    val msgHfTokenCleared = stringResource(R.string.hf_token_cleared)
 
     LaunchedEffect(Unit) {
         upscalerRepository.ensureLoaded()
@@ -173,6 +177,7 @@ fun SettingsScreen(
         currentBaseUrl = generationPreferences.getBaseUrl()
         tempBaseUrl = currentBaseUrl
         remoteCatalogUrlInput = generationPreferences.getRemoteCatalogUrl()
+        hfTokenInput = generationPreferences.getHfAccessToken()
         val loaded = withContext(Dispatchers.IO) {
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             AppSettingsSnapshot(
@@ -515,6 +520,59 @@ fun SettingsScreen(
                                     enabled = !catalogSyncing,
                                 ) {
                                     Text(stringResource(R.string.catalog_clear_action))
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        Text(
+                            text = stringResource(R.string.hf_token_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = stringResource(R.string.hf_token_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = hfTokenInput,
+                            onValueChange = { hfTokenInput = it },
+                            label = { Text(stringResource(R.string.hf_token_label)) },
+                            placeholder = { Text("hf_...") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        generationPreferences.saveHfAccessToken(hfTokenInput)
+                                        Toast.makeText(
+                                            context,
+                                            if (hfTokenInput.isBlank()) msgHfTokenCleared else msgHfTokenSaved,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.confirm))
+                            }
+                            if (hfTokenInput.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        hfTokenInput = ""
+                                        scope.launch {
+                                            generationPreferences.saveHfAccessToken("")
+                                            Toast.makeText(context, msgHfTokenCleared, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.tag_clear))
                                 }
                             }
                         }

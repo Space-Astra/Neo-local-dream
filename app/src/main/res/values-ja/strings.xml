@@ -629,4 +629,18 @@
     <string name="catalog_sync_failed">カタログ同期に失敗しました: %1$s</string>
     <string name="catalog_remote_cleared">内蔵モデルカタログに戻しました</string>
     <string name="assets_storage_saved_by_dedup">共有ウェイトの重複排除で %1$s 節約</string>
+    <string name="download_pause">一時停止</string>
+    <string name="download_resume">再開</string>
+    <string name="download_retry">再試行</string>
+    <string name="download_verifying">%1$s を検証中…</string>
+    <string name="download_sha256_mismatch">SHA-256 整合性チェックに失敗しました</string>
+    <string name="download_queue_section">待機中 (%1$d)</string>
+    <string name="download_paused_section">一時停止中 (%1$d)</string>
+    <string name="download_failed_section">失敗 (%1$d)</string>
+    <string name="download_reused_components">共有コンポーネント %1$d 件をローカル再利用</string>
+    <string name="hf_token_title">HuggingFace アクセストークン（任意）</string>
+    <string name="hf_token_hint">制限付きリポジトリやレート制限緩和のため、HuggingFace の HTTPS ダウンロードのみに送信されます。</string>
+    <string name="hf_token_label">Bearer トークン</string>
+    <string name="hf_token_saved">HuggingFace トークンを保存しました</string>
+    <string name="hf_token_cleared">HuggingFace トークンを削除しました</string>
 </resources>

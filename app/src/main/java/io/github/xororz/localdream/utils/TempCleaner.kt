@@ -79,11 +79,11 @@ object TempCleaner {
         val filesDir = context.filesDir
         val targets = mutableListOf<File>()
 
-        // Download scratch dir: only when no transfer is using it.
+        // Download scratch dir: only when no transfer is using it or paused to resume.
         val downloadActive = ModelDownloadService.downloadState.value.let { state ->
             state is ModelDownloadService.DownloadState.Downloading ||
                 state is ModelDownloadService.DownloadState.Extracting
-        }
+        } || ModelDownloadService.queueState.value.hasPreservedPartials
         val moveActive = ModelStorage.moveState.value is ModelStorage.MoveState.Moving ||
             ModelStorage.pendingMove(context) != null
         if (!downloadActive && !moveActive) {

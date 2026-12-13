@@ -629,4 +629,18 @@
     <string name="catalog_sync_failed">清单同步失败：%1$s</string>
     <string name="catalog_remote_cleared">已恢复使用内置模型清单</string>
     <string name="assets_storage_saved_by_dedup">共享组件去重已节省 %1$s</string>
+    <string name="download_pause">暂停</string>
+    <string name="download_resume">继续</string>
+    <string name="download_retry">重试</string>
+    <string name="download_verifying">正在校验 %1$s…</string>
+    <string name="download_sha256_mismatch">SHA-256 完整性校验失败</string>
+    <string name="download_queue_section">等待队列（%1$d）</string>
+    <string name="download_paused_section">已暂停（%1$d）</string>
+    <string name="download_failed_section">下载失败（%1$d）</string>
+    <string name="download_reused_components">已本地复用 %1$d 个共享组件</string>
+    <string name="hf_token_title">HuggingFace 访问令牌（可选）</string>
+    <string name="hf_token_hint">仅在访问 HuggingFace HTTPS 下载受限仓库或提升限速时附加。</string>
+    <string name="hf_token_label">Bearer Token</string>
+    <string name="hf_token_saved">已保存 HuggingFace 令牌</string>
+    <string name="hf_token_cleared">已清除 HuggingFace 令牌</string>
 </resources>
