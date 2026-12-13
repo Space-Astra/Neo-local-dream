@@ -67,11 +67,13 @@ object ModelStorage {
     const val PUBLIC_FOLDER = "LocalDream"
 
     // models/ and embeddings/ must stay siblings: the backend looks for
-    // embeddings two levels above --model_dir. loras/ lives beside them so
-    // persistent LoRA assets move together when switching storage locations.
+    // embeddings two levels above --model_dir. loras/ and shared_blobs/ live
+    // beside them so persistent LoRA assets and shared DiT weights move together
+    // when switching storage locations.
     private const val MODELS_DIR = "models"
     private const val LORAS_DIR = "loras"
-    private val MOVED_DIRS = listOf(MODELS_DIR, "embeddings", LORAS_DIR)
+    private const val SHARED_BLOBS_DIR = "shared_blobs"
+    private val MOVED_DIRS = listOf(MODELS_DIR, "embeddings", LORAS_DIR, SHARED_BLOBS_DIR)
     private const val TEMP_DIR = "temp_downloads"
 
     // Suffix of a copy in progress at the destination.
@@ -146,6 +148,8 @@ object ModelStorage {
     fun embeddingsDir(context: Context): File = File(root(context), "embeddings")
 
     fun lorasDir(context: Context): File = File(root(context), LORAS_DIR)
+
+    fun sharedBlobsDir(context: Context): File = File(root(context), SHARED_BLOBS_DIR)
 
     // Beside models/ so an extracted download is renamed into place, not
     // copied: a rename between internal and shared storage fails.

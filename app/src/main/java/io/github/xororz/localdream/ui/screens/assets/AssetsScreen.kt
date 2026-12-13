@@ -328,6 +328,16 @@ private fun StorageOverviewCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        if (isLoaded && overview.savedByDedupBytes > 0L) {
+                            Text(
+                                text = stringResource(
+                                    R.string.assets_storage_saved_by_dedup,
+                                    AssetInventoryRepository.formatBytes(overview.savedByDedupBytes),
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
 

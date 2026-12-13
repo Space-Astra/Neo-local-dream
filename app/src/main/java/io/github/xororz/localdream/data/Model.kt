@@ -19,6 +19,7 @@ import io.github.xororz.localdream.data.catalog.CatalogVariant
 import io.github.xororz.localdream.data.catalog.ModelCatalogParser
 import io.github.xororz.localdream.data.catalog.ModelCatalogRepository
 import io.github.xororz.localdream.data.catalog.SocGate
+import io.github.xororz.localdream.data.storage.SharedComponentStore
 import io.github.xororz.localdream.service.ModelDownloadService
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
@@ -244,9 +245,11 @@ data class Model(
 
             if (modelDir.exists() && modelDir.isDirectory) {
                 val deleted = modelDir.deleteRecursively()
+                SharedComponentStore.getInstance(context).releaseModelRefs(id)
                 Log.d("Model", "Delete model $id: $deleted")
                 deleted
             } else {
+                SharedComponentStore.getInstance(context).releaseModelRefs(id)
                 Log.d("Model", "Model does not exist: $id")
                 false
             }
@@ -290,6 +293,7 @@ data class Model(
             HistoryManager(context).renameModel(id, newId)
             GenerationPreferences(context).migratePreferencesForModel(id, newId)
             PinnedModels.rename(context, id, newId)
+            SharedComponentStore.getInstance(context).renameModelRef(id, newId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

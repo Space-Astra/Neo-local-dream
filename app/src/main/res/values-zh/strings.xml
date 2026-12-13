@@ -628,4 +628,5 @@
     <string name="catalog_sync_success">模型清单已更新</string>
     <string name="catalog_sync_failed">清单同步失败：%1$s</string>
     <string name="catalog_remote_cleared">已恢复使用内置模型清单</string>
+    <string name="assets_storage_saved_by_dedup">共享组件去重已节省 %1$s</string>
 </resources>

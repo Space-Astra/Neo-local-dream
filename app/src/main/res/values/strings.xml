@@ -639,4 +639,5 @@
     <string name="catalog_sync_success">Model catalog updated</string>
     <string name="catalog_sync_failed">Catalog sync failed: %1$s</string>
     <string name="catalog_remote_cleared">Reverted to built-in model catalog</string>
+    <string name="assets_storage_saved_by_dedup">Saved %1$s via shared model weights</string>
 </resources>

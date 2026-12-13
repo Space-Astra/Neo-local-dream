@@ -628,4 +628,5 @@
     <string name="catalog_sync_success">모델 카탈로그가 업데이트되었습니다</string>
     <string name="catalog_sync_failed">카탈로그 동기화 실패: %1$s</string>
     <string name="catalog_remote_cleared">내장 모델 카탈로그로 복원했습니다</string>
+    <string name="assets_storage_saved_by_dedup">공유 가중치 중복 제거로 %1$s 절약됨</string>
 </resources>

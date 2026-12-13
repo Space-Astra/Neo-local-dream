@@ -628,4 +628,5 @@
     <string name="catalog_sync_success">モデルカタログを更新しました</string>
     <string name="catalog_sync_failed">カタログ同期に失敗しました: %1$s</string>
     <string name="catalog_remote_cleared">内蔵モデルカタログに戻しました</string>
+    <string name="assets_storage_saved_by_dedup">共有ウェイトの重複排除で %1$s 節約</string>
 </resources>

@@ -14,6 +14,7 @@ import io.github.xororz.localdream.data.PatchScanner
 import io.github.xororz.localdream.data.Resolution
 import io.github.xororz.localdream.data.UpscalerModel
 import io.github.xororz.localdream.data.UpscalerRepository
+import io.github.xororz.localdream.data.storage.SharedComponentStore
 import io.github.xororz.localdream.utils.TempCleaner
 import java.io.File
 import java.util.Locale
@@ -46,9 +47,13 @@ data class StorageOverview(
     val tagDictBytes: Long = 0L,
     val appCacheBytes: Long = 0L,
     val cleanableTempBytes: Long = 0L,
+    val sharedBlobsBytes: Long = 0L,
+    val savedByDedupBytes: Long = 0L,
 ) {
     val totalManagedBytes: Long
-        get() = modelsBytes + modelCacheBytes + upscalersBytes + historyBytes +
+        get() = (
+            modelsBytes - savedByDedupBytes
+            ).coerceAtLeast(0L) + modelCacheBytes + upscalersBytes + historyBytes +
             embeddingsBytes + lorasBytes + tagDictBytes + appCacheBytes
 
     val totalCleanableBytes: Long
@@ -182,7 +187,9 @@ class AssetInventoryRepository private constructor(private val context: Context)
             model.model.deleteModel(context, keepHistory = keepHistory)
         } else {
             withContext(Dispatchers.IO) {
-                File(Model.getModelsDir(context), model.id).deleteRecursively()
+                val ok = File(Model.getModelsDir(context), model.id).deleteRecursively()
+                SharedComponentStore.getInstance(context).releaseModelRefs(model.id)
+                ok
             }
         }
         if (deleted) refresh()
@@ -424,6 +431,7 @@ class AssetInventoryRepository private constructor(private val context: Context)
         val tagDictBytes = directorySize(File(context.filesDir, "tagcomplete"))
         val appCacheBytes = computeAppImageCacheBytes()
         val cleanableTempBytes = TempCleaner.scan(context)
+        val sharedStats = SharedComponentStore.getInstance(context).storageStats()
 
         val probeDir = if (rootDir.exists()) rootDir else context.filesDir
         val freeBytes = runCatching { probeDir.usableSpace }.getOrDefault(0L)
@@ -445,6 +453,8 @@ class AssetInventoryRepository private constructor(private val context: Context)
                 tagDictBytes = tagDictBytes,
                 appCacheBytes = appCacheBytes,
                 cleanableTempBytes = cleanableTempBytes,
+                sharedBlobsBytes = sharedStats.physicalBytes,
+                savedByDedupBytes = sharedStats.estimatedSavedBytes,
             ),
             models = modelAssets,
             upscalers = upscalerAssets,
