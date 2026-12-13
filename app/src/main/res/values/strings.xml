@@ -536,4 +536,96 @@
     <string name="model_storage_name_clash">The Download folder does not tell upper and lower case apart, so these would overwrite another model or embedding: %1$s. Rename or delete them first.</string>
     <string name="model_storage_conflict">%1$s already contains %2$s. Delete one of the copies, then try again.</string>
     <string name="model_storage_moving_blocked">Models are being moved. Try again once the move has finished.</string>
+
+    <!-- Phase 1: Navigation, Tools & Unified Asset Center -->
+    <string name="nav_models">Models</string>
+    <string name="nav_gallery">Gallery</string>
+    <string name="nav_assets">Assets</string>
+    <string name="nav_tools">Tools</string>
+
+    <string name="tools_and_settings">Tools &amp; Settings</string>
+    <string name="tools_section">Tools</string>
+    <string name="tools_upscale_desc">4x image super-resolution via QNN or MNN</string>
+    <string name="tools_remote_desc">Control or share models over your local network</string>
+    <string name="tools_assets_shortcut_desc">Inspect storage, models, upscalers, add-ons, and caches</string>
+
+    <string name="assets_title">Asset Center</string>
+    <string name="assets_rescan">Rescan</string>
+    <string name="assets_storage_overview">Storage Overview</string>
+    <string name="assets_storage_free">Free: %1$s</string>
+    <string name="assets_storage_total_managed">Managed: %1$s</string>
+    <string name="assets_quick_clean">Quick Clean</string>
+    <string name="assets_storage_models_label">Models</string>
+    <string name="assets_storage_upscalers_label">Upscalers</string>
+    <string name="assets_storage_history_label">History</string>
+    <string name="assets_storage_addons_label">Add-ons</string>
+    <string name="assets_storage_caches_label">Caches</string>
+
+    <string name="assets_tab_models">Models</string>
+    <string name="assets_tab_downloads">Downloads</string>
+    <string name="assets_tab_upscalers">Upscalers</string>
+    <string name="assets_tab_addons">Add-ons</string>
+    <string name="assets_tab_presets">Dictionaries &amp; Presets</string>
+    <string name="assets_tab_storage">Storage &amp; Cache</string>
+
+    <string name="assets_models_empty">No models installed on disk yet</string>
+    <string name="assets_model_healthy">Healthy</string>
+    <string name="assets_model_incomplete">Incomplete</string>
+    <string name="assets_model_cache_size">Cache: %1$s</string>
+    <string name="assets_model_patches">Patches: %1$s</string>
+    <string name="assets_model_files">Files (%1$d)</string>
+    <string name="assets_model_clear_cache">Clear Cache</string>
+    <string name="assets_model_delete_keep_history">Delete Model (Keep History)</string>
+    <string name="assets_model_delete_with_history">Delete Model &amp; History</string>
+    <string name="assets_model_detail_title">%1$s Details</string>
+
+    <string name="assets_downloads_idle">No active downloads</string>
+    <string name="assets_downloads_idle_hint">Select any model in Models or Upscalers to start downloading.</string>
+    <string name="assets_downloads_active">Downloading %1$s</string>
+    <string name="assets_downloads_extracting">Extracting %1$s…</string>
+    <string name="assets_downloads_cancel">Cancel Download</string>
+    <string name="assets_downloads_browse_models">Browse Models</string>
+
+    <string name="assets_upscalers_import">Import Custom Upscaler (.mnn / .bin)</string>
+    <string name="assets_upscalers_import_hint">Supports 4x MNN (CPU/GPU) and QNN (.bin) upscaler weights.</string>
+    <string name="assets_upscalers_import_success">Imported upscaler: %1$s</string>
+    <string name="assets_upscalers_import_failed">Import failed: %1$s</string>
+    <string name="assets_upscalers_delete_confirm">Delete upscaler \"%1$s\"?</string>
+    <string name="assets_upscalers_custom">Custom</string>
+    <string name="assets_upscalers_not_downloaded">Not downloaded</string>
+
+    <string name="assets_embeddings_title">Embeddings (Textual Inversion)</string>
+    <string name="assets_loras_title">LoRA Library (Persistent)</string>
+    <string name="assets_loras_empty">No saved LoRA files yet. Imported LoRAs stay available for model conversions.</string>
+    <string name="assets_loras_import">Import LoRA (.safetensors)</string>
+    <string name="assets_loras_import_success">Imported LoRA: %1$s</string>
+    <string name="assets_loras_import_failed">LoRA import failed: %1$s</string>
+    <string name="assets_loras_delete_confirm">Delete LoRA \"%1$s\"?</string>
+    <string name="assets_copy_trigger">Copy trigger</string>
+    <string name="assets_trigger_copied">Copied trigger word: %1$s</string>
+
+    <string name="assets_tag_dicts_title">Tag Autocomplete Dictionaries</string>
+    <string name="assets_presets_title">Prompt &amp; Parameter Presets</string>
+    <string name="assets_presets_empty">No presets saved yet. Create one or import from clipboard parameters.</string>
+    <string name="assets_preset_add">New Preset</string>
+    <string name="assets_preset_edit">Edit Preset</string>
+    <string name="assets_preset_import_clipboard">Import from Clipboard</string>
+    <string name="assets_preset_import_invalid">Clipboard does not contain valid Local Dream parameters</string>
+    <string name="assets_preset_name">Preset Name</string>
+    <string name="assets_preset_category">Category (optional)</string>
+    <string name="assets_preset_prompt">Prompt</string>
+    <string name="assets_preset_negative">Negative Prompt</string>
+    <string name="assets_preset_steps">Steps (optional)</string>
+    <string name="assets_preset_cfg">CFG (optional)</string>
+    <string name="assets_preset_scheduler">Scheduler (optional)</string>
+    <string name="assets_preset_copied">Preset copied to clipboard</string>
+    <string name="assets_preset_delete_confirm">Delete preset \"%1$s\"?</string>
+
+    <string name="assets_cache_breakdown">Cache &amp; Cleanup Breakdown</string>
+    <string name="assets_cache_model_caches">Model Prompt &amp; OpenCL Caches</string>
+    <string name="assets_cache_image_cache">App Image &amp; Upscale Temp Cache</string>
+    <string name="assets_cache_temp_files">Download Scratch &amp; Orphaned Temp Files</string>
+    <string name="assets_cache_clear_action">Clean</string>
+    <string name="assets_cache_cleared_bytes">Freed %1$s</string>
+    <string name="assets_lora_pick_from_library">Pick from LoRA Library</string>
 </resources>

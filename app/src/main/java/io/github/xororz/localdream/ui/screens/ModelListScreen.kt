@@ -8,22 +8,17 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,39 +29,25 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Help
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -82,29 +63,23 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.navigation.NavController
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.data.*
-import io.github.xororz.localdream.data.DarkModePreference
+import io.github.xororz.localdream.data.assets.AssetInventoryRepository
 import io.github.xororz.localdream.navigation.Screen
 import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
 import io.github.xororz.localdream.ui.components.SmoothCircularWavyProgressIndicator
 import io.github.xororz.localdream.ui.components.SmoothLinearWavyProgressIndicator
-import io.github.xororz.localdream.ui.theme.LocalThemeController
 import io.github.xororz.localdream.ui.theme.Motion
-import io.github.xororz.localdream.ui.theme.ThemePreset
-import io.github.xororz.localdream.ui.theme.scheme
 import io.github.xororz.localdream.utils.LogCapture
-import io.github.xororz.localdream.utils.TempCleaner
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
-import java.text.DecimalFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipInputStream
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -242,14 +217,10 @@ private fun RenameModelDialog(
 @Composable
 fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     // String resources hoisted to composable scope (lint: LocalContextGetResourceValueCall).
     val msgDownloadDone = stringResource(R.string.download_done)
-    val msgFileDeleted = stringResource(R.string.file_deleted)
-    val msgEmbeddingDeleted = stringResource(R.string.embedding_deleted)
-    val msgEmbeddingImported = stringResource(R.string.embedding_imported)
     val msgLogSaved = stringResource(R.string.log_saved)
     val msgLogSaveFailed = stringResource(R.string.log_save_failed)
     val msgModelConversionSuccess = stringResource(R.string.model_conversion_success)
@@ -259,9 +230,6 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
     val msgDeleteSuccess = stringResource(R.string.delete_success)
     val msgDeleteFailed = stringResource(R.string.delete_failed)
     val msgUnsupportNpu = stringResource(R.string.unsupport_npu)
-    val msgTagImportFailed = stringResource(R.string.tag_import_failed)
-    val msgCleanTempNone = stringResource(R.string.clean_temp_none)
-    val msgCleanTempDone = stringResource(R.string.clean_temp_done)
     val msgRenameSuccess = stringResource(R.string.rename_success)
     val msgRenameFailed = stringResource(R.string.rename_failed)
     val msgRemoteOffline = stringResource(R.string.remote_banner_offline)
@@ -284,25 +252,16 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
     val scrollBehavior =
         TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
-    var showSettingsDialog by remember { mutableStateOf(false) }
-    var showFileManagerDialog by remember { mutableStateOf(false) }
-    var showBackupDialog by remember { mutableStateOf(false) }
-    var showCleanTempDialog by remember { mutableStateOf(false) }
-    var tempScanBytes by remember { mutableLongStateOf(0L) }
-    var showEmbeddingManagerDialog by remember { mutableStateOf(false) }
     var showCustomModelDialog by remember { mutableStateOf(false) }
     var showCustomNpuModelDialog by remember { mutableStateOf(false) }
     var isConverting by remember { mutableStateOf(false) }
     var conversionProgress by remember { mutableStateOf("") }
     var extractByteProgress by remember { mutableStateOf<ExtractByteProgress?>(null) }
-    var tempBaseUrl by remember { mutableStateOf("") }
-    var selectedSource by remember { mutableStateOf("huggingface") }
-    val generationPreferences = remember { GenerationPreferences(context) }
-    var currentBaseUrl by remember { mutableStateOf("https://huggingface.co/") }
 
     val modelRepository = remember { ModelRepository.getInstance(context) }
     val upscalerRepository = remember { UpscalerRepository.getInstance(context) }
     val remoteRepository = remember { RemoteRepository.getInstance(context) }
+    val inventoryRepository = remember { AssetInventoryRepository.getInstance(context) }
     // Connected-device mode: the list shows the host device's installed
     // models; all local management actions (download/import/delete/rename)
     // are hidden because they would act on this device's storage.
@@ -374,10 +333,6 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
             context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
                 .edit { putBoolean("is_first_launch", false) }
         }
-        scope.launch {
-            currentBaseUrl = generationPreferences.getBaseUrl()
-            selectedSource = generationPreferences.getSelectedSource()
-        }
         modelRepository.ensureLoaded()
         // Re-establish a saved device link and pull a fresh catalog; on
         // failure the offline banner offers a retry.
@@ -438,7 +393,7 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
     }
     if (showHelpDialog) {
         AlertDialog(
-            onDismissRequest = { },
+            onDismissRequest = { showHelpDialog = false },
             title = { Text(stringResource(R.string.about_app)) },
             text = {
                 Column(
@@ -482,78 +437,6 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
             confirmButton = {
                 TextButton(onClick = { showHelpDialog = false }) {
                     Text(stringResource(R.string.got_it))
-                }
-            },
-        )
-    }
-
-    LaunchedEffect(showSettingsDialog) {
-        if (showSettingsDialog) {
-            tempBaseUrl = currentBaseUrl
-        }
-    }
-
-    if (showBackupDialog) {
-        DataBackupDialog(
-            installedModelIds = modelRepository.models
-                .filter { it.isDownloaded }
-                .map { it.id }
-                .toSet(),
-            onDismiss = { showBackupDialog = false },
-        )
-    }
-
-    if (showCleanTempDialog) {
-        AlertDialog(
-            onDismissRequest = { showCleanTempDialog = false },
-            title = { Text(stringResource(R.string.clean_temp_files)) },
-            text = { Text(stringResource(R.string.clean_temp_confirm, formatBytes(tempScanBytes))) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showCleanTempDialog = false
-                    scope.launch {
-                        val freed = TempCleaner.clean(context)
-                        Toast.makeText(
-                            context,
-                            msgCleanTempDone.format(formatBytes(freed)),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }) { Text(stringResource(R.string.confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCleanTempDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
-
-    if (showFileManagerDialog) {
-        FileManagerDialog(
-            context = context,
-            onDismiss = { showFileManagerDialog = false },
-            onFileDeleted = {
-                scope.launch {
-                    modelRepository.refreshAllModels()
-                    snackbarHostState.showSnackbar(msgFileDeleted)
-                }
-            },
-        )
-    }
-
-    if (showEmbeddingManagerDialog) {
-        EmbeddingManagerDialog(
-            context = context,
-            onDismiss = { showEmbeddingManagerDialog = false },
-            onEmbeddingDeleted = {
-                scope.launch {
-                    snackbarHostState.showSnackbar(msgEmbeddingDeleted)
-                }
-            },
-            onEmbeddingImported = {
-                scope.launch {
-                    snackbarHostState.showSnackbar(msgEmbeddingImported)
                 }
             },
         )
@@ -915,80 +798,10 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                             }
                         }
                     } else {
-                        // A single overflow menu keeps the collapsed large top
-                        // bar's title from being squeezed by multiple action
-                        // icons competing for width.
-                        var menuExpanded by remember { mutableStateOf(false) }
-                        IconButton(onClick = { menuExpanded = true }) {
+                        IconButton(onClick = { showHelpDialog = true }) {
                             Icon(
-                                Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.more_options),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.help)) },
-                                leadingIcon = {
-                                    Icon(Icons.AutoMirrored.Filled.Help, contentDescription = null)
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    showHelpDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.history_tab)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.History, contentDescription = null)
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    navController.navigate(Screen.History.route)
-                                },
-                            )
-                            // In connected-device mode the standalone upscale
-                            // page runs on the host's NPU, so it is offered
-                            // when the host has an upscaler installed; locally
-                            // it needs this device's Qualcomm NPU.
-                            val showUpscaleEntry = if (remoteActive) {
-                                remoteRepository.upscalerPaths.isNotEmpty()
-                            } else {
-                                Model.isQualcommDevice()
-                            }
-                            if (showUpscaleEntry) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.image_upscale)) },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.AutoFixHigh, contentDescription = null)
-                                    },
-                                    onClick = {
-                                        menuExpanded = false
-                                        navController.navigate(Screen.Upscale.route)
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.remote_link)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Devices, contentDescription = null)
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    navController.navigate(Screen.RemoteLink.route)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.settings)) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Settings, contentDescription = null)
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    showSettingsDialog = true
-                                },
+                                imageVector = Icons.AutoMirrored.Filled.Help,
+                                contentDescription = stringResource(R.string.help),
                             )
                         }
                     }
@@ -1191,683 +1004,11 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
         }
     }
 
-    // Settings overlay with predictive back support.
-    // drawerOffset: 0f = fully open, 1f = fully off-screen to the right.
-    val drawerOffset = remember { Animatable(1f) }
-    val drawerAnimSpec = tween<Float>(Motion.DurationLong, easing = Motion.Emphasized)
-    LaunchedEffect(showSettingsDialog) {
-        drawerOffset.animateTo(
-            targetValue = if (showSettingsDialog) 0f else 1f,
-            animationSpec = drawerAnimSpec,
-        )
-    }
-    if (showSettingsDialog) {
-        PredictiveBackHandler { progressFlow ->
-            try {
-                progressFlow.collect { event ->
-                    drawerOffset.snapTo(event.progress)
-                }
-                // Committed: close the drawer; LaunchedEffect finishes the animation.
-                showSettingsDialog = false
-            } catch (_: CancellationException) {
-                // Cancelled: slide back to open.
-                drawerOffset.animateTo(0f, animationSpec = drawerAnimSpec)
-            }
-        }
-    }
-    if (drawerOffset.value < 1f) {
-        val settingsScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { translationX = size.width * drawerOffset.value }
-                .background(MaterialTheme.colorScheme.surface),
-        ) {
-            Scaffold(
-                modifier = Modifier.nestedScroll(settingsScrollBehavior.nestedScrollConnection),
-                topBar = {
-                    TopAppBar(
-                        title = { Text(stringResource(R.string.settings)) },
-                        navigationIcon = {
-                            IconButton(onClick = { showSettingsDialog = false }) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                    stringResource(R.string.back),
-                                )
-                            }
-                        },
-                        scrollBehavior = settingsScrollBehavior,
-                    )
-                },
-            ) { paddingValues ->
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                        .padding(horizontal = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(24.dp),
-                    contentPadding = PaddingValues(vertical = 16.dp),
-                ) {
-                    // Download source settings section
-                    item {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(bottom = 12.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudDownload,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Text(
-                                    stringResource(R.string.download_source),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-                            Text(
-                                stringResource(R.string.download_settings_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 12.dp),
-                            )
-
-                            var expanded by remember { mutableStateOf(false) }
-                            val focusRequester = remember { FocusRequester() }
-
-                            ExposedDropdownMenuBox(
-                                expanded = expanded,
-                                onExpandedChange = { expanded = !expanded },
-                            ) {
-                                OutlinedTextField(
-                                    value = when (selectedSource) {
-                                        "huggingface" -> "https://huggingface.co/"
-                                        "hf-mirror" -> "https://hf-mirror.com/"
-                                        else -> tempBaseUrl
-                                    },
-                                    onValueChange = {
-                                        if (selectedSource == "custom") tempBaseUrl = it
-                                    },
-                                    label = { Text(stringResource(R.string.download_from)) },
-                                    readOnly = selectedSource != "custom",
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .menuAnchor(
-                                            ExposedDropdownMenuAnchorType.PrimaryEditable,
-                                            enabled = true,
-                                        )
-                                        .focusRequester(focusRequester)
-                                        .onFocusChanged { focusState ->
-                                            if (!focusState.isFocused && selectedSource == "custom") {
-                                                scope.launch {
-                                                    if (tempBaseUrl.isNotEmpty() && tempBaseUrl != currentBaseUrl) {
-                                                        generationPreferences.saveBaseUrl(
-                                                            tempBaseUrl,
-                                                        )
-                                                        currentBaseUrl = tempBaseUrl
-                                                        modelRepository.refreshAllModels()
-                                                        upscalerRepository.refreshBaseUrl()
-                                                    }
-                                                }
-                                            }
-                                        },
-                                    trailingIcon = {
-                                        ExposedDropdownMenuDefaults.TrailingIcon(
-                                            expanded = expanded,
-                                        )
-                                    },
-                                    singleLine = true,
-                                )
-
-                                LaunchedEffect(selectedSource) {
-                                    if (selectedSource == "custom") {
-                                        focusRequester.requestFocus()
-                                    }
-                                }
-                                ExposedDropdownMenu(
-                                    expanded = expanded,
-                                    onDismissRequest = { expanded = false },
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.source_huggingface)) },
-                                        onClick = {
-                                            selectedSource = "huggingface"
-                                            val newUrl = "https://huggingface.co/"
-                                            tempBaseUrl = newUrl
-                                            expanded = false
-                                            scope.launch {
-                                                generationPreferences.saveSelectedSource("huggingface")
-                                                generationPreferences.saveBaseUrl(newUrl)
-                                                if (currentBaseUrl != newUrl) {
-                                                    currentBaseUrl = newUrl
-                                                    modelRepository.refreshAllModels()
-                                                    upscalerRepository.refreshBaseUrl()
-                                                }
-                                            }
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.source_hf_mirror)) },
-                                        onClick = {
-                                            selectedSource = "hf-mirror"
-                                            val newUrl = "https://hf-mirror.com/"
-                                            tempBaseUrl = newUrl
-                                            expanded = false
-                                            scope.launch {
-                                                generationPreferences.saveSelectedSource("hf-mirror")
-                                                generationPreferences.saveBaseUrl(newUrl)
-                                                if (currentBaseUrl != newUrl) {
-                                                    currentBaseUrl = newUrl
-                                                    modelRepository.refreshAllModels()
-                                                    upscalerRepository.refreshBaseUrl()
-                                                }
-                                            }
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.source_custom)) },
-                                        onClick = {
-                                            selectedSource = "custom"
-                                            tempBaseUrl = "https://"
-                                            expanded = false
-                                            scope.launch {
-                                                generationPreferences.saveSelectedSource("custom")
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    // Where models are kept (GitHub build only, see ModelStorage)
-                    if (ModelStorage.isChoiceShown(context)) {
-                        item { ModelStorageSection() }
-                    }
-                    // Appearance (theme) section
-                    item { AppearanceSection() }
-                    // Feature settings section
-                    item {
-                        Column {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(bottom = 12.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Tune,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Text(
-                                    stringResource(R.string.feature_settings),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                            }
-
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                ),
-                            ) {
-                                val preferences = LocalContext.current.getSharedPreferences(
-                                    "app_prefs",
-                                    Context.MODE_PRIVATE,
-                                )
-                                var useImg2img by remember {
-                                    mutableStateOf(
-                                        preferences.getBoolean("use_img2img", true).also {
-                                            if (!preferences.contains("use_img2img")) {
-                                                preferences.edit {
-                                                    putBoolean(
-                                                        "use_img2img",
-                                                        true,
-                                                    )
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                                var showProcess by remember {
-                                    mutableStateOf(
-                                        preferences.getBoolean("show_diffusion_process", false),
-                                    )
-                                }
-                                var captureLogs by remember {
-                                    mutableStateOf(
-                                        preferences.getBoolean("enable_log_capture", false),
-                                    )
-                                }
-                                var listenOnAllAddresses by remember {
-                                    mutableStateOf(
-                                        preferences.getBoolean("listen_on_all_addresses", false),
-                                    )
-                                }
-                                var enableTagAutocomplete by remember {
-                                    mutableStateOf(
-                                        preferences.getBoolean("enable_tag_autocomplete", true)
-                                            .also {
-                                                if (!preferences.contains("enable_tag_autocomplete")) {
-                                                    preferences.edit {
-                                                        putBoolean("enable_tag_autocomplete", true)
-                                                    }
-                                                }
-                                            },
-                                    )
-                                }
-                                val tagRepository =
-                                    remember { TagAutocompleteRepository.getInstance(context) }
-                                val tagDictState by tagRepository.state.collectAsState()
-                                var tagImportInProgress by remember { mutableStateOf(false) }
-                                val mainCsvPickerLauncher = rememberLauncherForActivityResult(
-                                    contract = ActivityResultContracts.GetContent(),
-                                ) { uri ->
-                                    if (uri == null) return@rememberLauncherForActivityResult
-                                    val displayName = getFileNameFromUri(context, uri)
-                                    tagImportInProgress = true
-                                    scope.launch {
-                                        val result = tagRepository.importMainCsv(uri, displayName)
-                                        tagImportInProgress = false
-                                        val message = when (result) {
-                                            is ImportResult.Success ->
-                                                resources.getQuantityString(
-                                                    R.plurals.tag_import_success,
-                                                    result.lineCount,
-                                                    result.lineCount,
-                                                )
-
-                                            is ImportResult.Error -> msgTagImportFailed
-                                        }
-                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                                val translationCsvPickerLauncher =
-                                    rememberLauncherForActivityResult(
-                                        contract = ActivityResultContracts.GetContent(),
-                                    ) { uri ->
-                                        if (uri == null) return@rememberLauncherForActivityResult
-                                        val displayName = getFileNameFromUri(context, uri)
-                                        tagImportInProgress = true
-                                        scope.launch {
-                                            val result =
-                                                tagRepository.importTranslationCsv(uri, displayName)
-                                            tagImportInProgress = false
-                                            val message = when (result) {
-                                                is ImportResult.Success ->
-                                                    resources.getQuantityString(
-                                                        R.plurals.tag_import_success,
-                                                        result.lineCount,
-                                                        result.lineCount,
-                                                    )
-
-                                                is ImportResult.Error -> msgTagImportFailed
-                                            }
-                                            Toast.makeText(context, message, Toast.LENGTH_SHORT)
-                                                .show()
-                                        }
-                                    }
-                                var sdxlLowRam by remember {
-                                    mutableStateOf(
-                                        preferences.getBoolean("sdxl_lowram", true).also {
-                                            if (!preferences.contains("sdxl_lowram")) {
-                                                preferences.edit {
-                                                    putBoolean("sdxl_lowram", true)
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                                var animaLowRam by remember {
-                                    mutableStateOf(
-                                        preferences.getBoolean("anima_lowram", true).also {
-                                            if (!preferences.contains("anima_lowram")) {
-                                                preferences.edit {
-                                                    putBoolean("anima_lowram", true)
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                                var animaSeqDit by remember {
-                                    mutableStateOf(
-                                        preferences.getBoolean("anima_seq_dit", false),
-                                    )
-                                }
-
-                                SwitchSettingRow(
-                                    title = "img2img",
-                                    description = stringResource(R.string.img2img_hint),
-                                    checked = useImg2img,
-                                    onCheckedChange = {
-                                        useImg2img = it
-                                        preferences.edit { putBoolean("use_img2img", it) }
-                                    },
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
-                                SwitchSettingRow(
-                                    title = stringResource(R.string.show_process),
-                                    description = stringResource(R.string.show_process_hint),
-                                    checked = showProcess,
-                                    onCheckedChange = {
-                                        showProcess = it
-                                        preferences.edit {
-                                            putBoolean("show_diffusion_process", it)
-                                        }
-                                    },
-                                )
-                                AnimatedVisibility(visible = showProcess) {
-                                    Column {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                        )
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                        ) {
-                                            var stride by remember {
-                                                mutableFloatStateOf(
-                                                    preferences.getInt("show_diffusion_stride", 1)
-                                                        .toFloat(),
-                                                )
-                                            }
-                                            Text(
-                                                text = stringResource(R.string.preview_stride),
-                                                style = MaterialTheme.typography.titleSmall,
-                                            )
-                                            Text(
-                                                pluralStringResource(
-                                                    R.plurals.preview_stride_hint,
-                                                    stride.toInt(),
-                                                    stride.toInt(),
-                                                ),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Slider(
-                                                value = stride,
-                                                onValueChange = {
-                                                    stride = it
-                                                    preferences.edit {
-                                                        putInt("show_diffusion_stride", it.toInt())
-                                                    }
-                                                },
-                                                valueRange = 1f..10f,
-                                                steps = 8,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
-                                    }
-                                }
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
-                                SwitchSettingRow(
-                                    title = stringResource(R.string.capture_logs),
-                                    description = stringResource(R.string.capture_logs_hint),
-                                    checked = captureLogs,
-                                    onCheckedChange = {
-                                        captureLogs = it
-                                        preferences.edit {
-                                            putBoolean("enable_log_capture", it)
-                                        }
-                                    },
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
-                                SwitchSettingRow(
-                                    title = stringResource(R.string.tag_autocomplete),
-                                    description = stringResource(R.string.tag_autocomplete_hint),
-                                    checked = enableTagAutocomplete,
-                                    onCheckedChange = {
-                                        enableTagAutocomplete = it
-                                        preferences.edit {
-                                            putBoolean("enable_tag_autocomplete", it)
-                                        }
-                                    },
-                                )
-                                AnimatedVisibility(visible = enableTagAutocomplete) {
-                                    Column {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                        )
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.tag_main_dictionary),
-                                                style = MaterialTheme.typography.titleSmall,
-                                            )
-                                            Text(
-                                                text = if (tagDictState.mainImported) {
-                                                    pluralStringResource(
-                                                        R.plurals.tag_imported_status,
-                                                        tagDictState.mainEntryCount,
-                                                        tagDictState.mainFileName ?: "",
-                                                        tagDictState.mainEntryCount,
-                                                    )
-                                                } else {
-                                                    stringResource(R.string.tag_main_dictionary_hint)
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(top = 8.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                Button(
-                                                    onClick = { mainCsvPickerLauncher.launch("*/*") },
-                                                    enabled = !tagImportInProgress,
-                                                    modifier = Modifier.weight(1f),
-                                                ) {
-                                                    Text(
-                                                        if (tagDictState.mainImported) {
-                                                            stringResource(R.string.tag_reimport)
-                                                        } else {
-                                                            stringResource(R.string.tag_import)
-                                                        },
-                                                    )
-                                                }
-                                                if (tagDictState.mainImported) {
-                                                    OutlinedButton(
-                                                        onClick = { tagRepository.clearMainCsv() },
-                                                        enabled = !tagImportInProgress,
-                                                    ) {
-                                                        Text(stringResource(R.string.tag_clear))
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                        )
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.tag_translation_dictionary),
-                                                style = MaterialTheme.typography.titleSmall,
-                                            )
-                                            Text(
-                                                text = if (tagDictState.translationImported) {
-                                                    pluralStringResource(
-                                                        R.plurals.tag_imported_status,
-                                                        tagDictState.translationEntryCount,
-                                                        tagDictState.translationFileName ?: "",
-                                                        tagDictState.translationEntryCount,
-                                                    )
-                                                } else {
-                                                    stringResource(R.string.tag_translation_dictionary_hint)
-                                                },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(top = 8.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                Button(
-                                                    onClick = {
-                                                        translationCsvPickerLauncher.launch(
-                                                            "*/*",
-                                                        )
-                                                    },
-                                                    enabled = !tagImportInProgress,
-                                                    modifier = Modifier.weight(1f),
-                                                ) {
-                                                    Text(
-                                                        if (tagDictState.translationImported) {
-                                                            stringResource(R.string.tag_reimport)
-                                                        } else {
-                                                            stringResource(R.string.tag_import)
-                                                        },
-                                                    )
-                                                }
-                                                if (tagDictState.translationImported) {
-                                                    OutlinedButton(
-                                                        onClick = { tagRepository.clearTranslationCsv() },
-                                                        enabled = !tagImportInProgress,
-                                                    ) {
-                                                        Text(stringResource(R.string.tag_clear))
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
-                                SwitchSettingRow(
-                                    title = stringResource(R.string.sdxl_lowram),
-                                    description = stringResource(R.string.sdxl_lowram_hint),
-                                    checked = sdxlLowRam,
-                                    onCheckedChange = {
-                                        sdxlLowRam = it
-                                        preferences.edit { putBoolean("sdxl_lowram", it) }
-                                    },
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
-                                SwitchSettingRow(
-                                    title = stringResource(R.string.anima_lowram),
-                                    description = stringResource(R.string.anima_lowram_hint),
-                                    checked = animaLowRam,
-                                    onCheckedChange = {
-                                        animaLowRam = it
-                                        preferences.edit { putBoolean("anima_lowram", it) }
-                                    },
-                                )
-                                AnimatedVisibility(visible = animaLowRam) {
-                                    Column {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(horizontal = 16.dp),
-                                        )
-                                        SwitchSettingRow(
-                                            title = stringResource(R.string.anima_seq_dit),
-                                            description = stringResource(R.string.anima_seq_dit_hint),
-                                            checked = animaSeqDit,
-                                            onCheckedChange = {
-                                                animaSeqDit = it
-                                                preferences.edit {
-                                                    putBoolean("anima_seq_dit", it)
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
-                                SwitchSettingRow(
-                                    title = stringResource(R.string.listen_on_all_addresses),
-                                    description = stringResource(R.string.listen_on_all_addresses_hint),
-                                    checked = listenOnAllAddresses,
-                                    onCheckedChange = {
-                                        listenOnAllAddresses = it
-                                        preferences.edit {
-                                            putBoolean("listen_on_all_addresses", it)
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    // Embedding management
-                    item {
-                        SettingNavCard(
-                            icon = Icons.Default.Description,
-                            label = stringResource(R.string.embedding_manager),
-                            onClick = { showEmbeddingManagerDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    // File management
-                    item {
-                        SettingNavCard(
-                            icon = Icons.Default.FolderOpen,
-                            label = stringResource(R.string.file_manager),
-                            onClick = { showFileManagerDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    // History backup and restore
-                    item {
-                        SettingNavCard(
-                            icon = Icons.Default.SettingsBackupRestore,
-                            label = stringResource(R.string.backup_restore),
-                            onClick = { showBackupDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-
-                    // Clean up app scratch / orphaned temp files
-                    item {
-                        SettingNavCard(
-                            icon = Icons.Default.CleaningServices,
-                            label = stringResource(R.string.clean_temp_files),
-                            onClick = {
-                                scope.launch {
-                                    val bytes = TempCleaner.scan(context)
-                                    if (bytes <= 0L) {
-                                        Toast.makeText(context, msgCleanTempNone, Toast.LENGTH_SHORT)
-                                            .show()
-                                    } else {
-                                        tempScanBytes = bytes
-                                        showCleanTempDialog = true
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     ModelStorageMoveOverlay(onModelsChanged = {
         scope.launch {
             modelRepository.refreshAllModels()
             upscalerRepository.refreshBaseUrl()
+            inventoryRepository.refresh()
         }
     })
 
@@ -2278,374 +1419,6 @@ private fun InfoChip(icon: ImageVector, label: String, color: Color) {
     }
 }
 
-private fun formatFileSize(size: Long): String {
-    val df = DecimalFormat("#.##")
-    return when {
-        size < 1024 -> "${size}B"
-        size < 1024 * 1024 -> "${df.format(size / 1024.0)}KB"
-        size < 1024 * 1024 * 1024 -> "${df.format(size / (1024.0 * 1024.0))}MB"
-        else -> "${df.format(size / (1024.0 * 1024.0 * 1024.0))}GB"
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun FileManagerDialog(context: Context, onDismiss: () -> Unit, onFileDeleted: () -> Unit) {
-    var modelFolders by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
-    var selectedFolder by remember { mutableStateOf<String?>(null) }
-    var folderFiles by remember { mutableStateOf<List<File>>(emptyList()) }
-    var showDeleteConfirm by remember { mutableStateOf<File?>(null) }
-    var showClearCacheConfirm by remember { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(true) }
-    // Tracked separately so the "Clear Cache" button can light up without
-    // exposing the cache directory as a fake "file" entry in the list.
-    var cacheDir by remember { mutableStateOf<File?>(null) }
-    var cacheSize by remember { mutableLongStateOf(0L) }
-    val scope = rememberCoroutineScope()
-
-    val msgCacheCleared = stringResource(R.string.cache_cleared)
-
-    suspend fun loadFolders() {
-        val folders = withContext(Dispatchers.IO) {
-            val modelsDir = Model.getModelsDir(context)
-            val result = mutableListOf<Pair<String, Int>>()
-
-            if (modelsDir.exists() && modelsDir.isDirectory) {
-                modelsDir.listFiles()?.forEach { modelDir ->
-                    if (modelDir.isDirectory) {
-                        val fileCount = modelDir.listFiles()?.size ?: 0
-                        if (fileCount > 0) {
-                            result.add(Pair(modelDir.name, fileCount))
-                        }
-                    }
-                }
-            }
-            result
-        }
-        modelFolders = folders
-        isLoading = false
-    }
-
-    suspend fun loadFilesForFolder(folderName: String) {
-        val (cd, size, files) = withContext(Dispatchers.IO) {
-            val folderDir = File(Model.getModelsDir(context), folderName)
-            val all = folderDir.listFiles()?.toList() ?: emptyList()
-            val cache = all.firstOrNull { it.isDirectory && it.name == "cache" }
-            val cacheBytes =
-                cache?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
-            Triple(cache, cacheBytes, all.filter { it.isFile })
-        }
-        cacheDir = cd
-        cacheSize = size
-        folderFiles = files
-    }
-
-    LaunchedEffect(Unit) {
-        loadFolders()
-    }
-
-    if (showDeleteConfirm != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = null },
-            title = { Text(stringResource(R.string.delete_file)) },
-            text = { Text(stringResource(R.string.delete_file_confirm, showDeleteConfirm!!.name)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val fileToDelete = showDeleteConfirm!!
-                        showDeleteConfirm = null
-                        scope.launch {
-                            val deleted = withContext(Dispatchers.IO) { fileToDelete.delete() }
-                            if (deleted) {
-                                onFileDeleted()
-                                selectedFolder?.let { loadFilesForFolder(it) }
-                                loadFolders()
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Text(stringResource(R.string.delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
-
-    if (showClearCacheConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearCacheConfirm = false },
-            title = { Text(stringResource(R.string.clear_cache)) },
-            text = { Text(stringResource(R.string.clear_cache_confirm)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val dirToClear = cacheDir
-                        showClearCacheConfirm = false
-                        scope.launch {
-                            withContext(Dispatchers.IO) { dirToClear?.deleteRecursively() }
-                            Toast.makeText(
-                                context,
-                                msgCacheCleared,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            onFileDeleted()
-                            selectedFolder?.let { loadFilesForFolder(it) }
-                        }
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Text(stringResource(R.string.clear_cache))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearCacheConfirm = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (selectedFolder != null) {
-                    IconButton(
-                        onClick = { selectedFolder = null },
-                        modifier = Modifier.size(24.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_to_folders),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-                Text(
-                    text = selectedFolder?.let {
-                        stringResource(R.string.model_folder, it)
-                    } ?: stringResource(R.string.file_manager),
-                )
-            }
-        },
-        text = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(400.dp),
-            ) {
-                if (isLoading) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ContainedLoadingIndicator()
-                        Text(
-                            stringResource(R.string.loading_files),
-                            modifier = Modifier.padding(top = 48.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                } else if (selectedFolder == null) {
-                    if (modelFolders.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FolderOpen,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(48.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    stringResource(R.string.no_model_files),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(modelFolders) { (folderName, fileCount) ->
-                                Card(
-                                    onClick = {
-                                        selectedFolder = folderName
-                                        folderFiles = emptyList()
-                                        cacheDir = null
-                                        cacheSize = 0L
-                                        scope.launch { loadFilesForFolder(folderName) }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    ),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Folder,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Column {
-                                                Text(
-                                                    text = folderName,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                )
-                                                Text(
-                                                    text = pluralStringResource(
-                                                        R.plurals.file_count,
-                                                        fileCount,
-                                                        fileCount,
-                                                    ),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                        Icon(
-                                            imageVector = Icons.Default.ChevronRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    if (folderFiles.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                stringResource(R.string.no_model_files),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            items(folderFiles) { file ->
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    ),
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            modifier = Modifier.weight(1f),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.InsertDriveFile,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.secondary,
-                                            )
-                                            Column {
-                                                Text(
-                                                    text = file.name,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                )
-                                                Text(
-                                                    text = formatFileSize(file.length()),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-
-                                        IconButton(
-                                            onClick = { showDeleteConfirm = file },
-                                            colors = IconButtonDefaults.iconButtonColors(
-                                                contentColor = MaterialTheme.colorScheme.error,
-                                            ),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = stringResource(R.string.delete_file),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close))
-            }
-        },
-        dismissButton = {
-            if (selectedFolder != null && cacheDir != null) {
-                TextButton(
-                    onClick = { showClearCacheConfirm = true },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CleaningServices,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.size(6.dp))
-                    Text(
-                        stringResource(
-                            R.string.clear_cache_with_size,
-                            formatFileSize(cacheSize),
-                        ),
-                    )
-                }
-            }
-        },
-    )
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddCustomModelButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -2852,6 +1625,62 @@ fun CustomModelDialog(
         }
     }
 
+    var savedLoras by remember { mutableStateOf<List<File>>(emptyList()) }
+    var showSavedLoraPicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        savedLoras = withContext(Dispatchers.IO) {
+            val dir = ModelStorage.lorasDir(context)
+            if (dir.isDirectory) {
+                dir.listFiles()
+                    ?.filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
+                    ?.sortedBy { it.name.lowercase(Locale.ROOT) }
+                    .orEmpty()
+            } else {
+                emptyList()
+            }
+        }
+    }
+
+    if (showSavedLoraPicker) {
+        AlertDialog(
+            onDismissRequest = { showSavedLoraPicker = false },
+            title = { Text(stringResource(R.string.assets_lora_pick_from_library)) },
+            text = {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(savedLoras, key = { it.absolutePath }) { file ->
+                        val fileUri = Uri.fromFile(file)
+                        Card(
+                            onClick = {
+                                if (selectedLoraFiles.none { it.uri == fileUri }) {
+                                    selectedLoraFiles = selectedLoraFiles + LoRAFile(fileUri)
+                                }
+                                showSavedLoraPicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = file.nameWithoutExtension,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSavedLoraPicker = false }) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+        )
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.add_custom_model)) },
@@ -2965,6 +1794,22 @@ fun CustomModelDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.add_lora_file))
+                    }
+
+                    if (savedLoras.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = { showSavedLoraPicker = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.assets_lora_pick_from_library))
+                        }
                     }
 
                     if (selectedLoraFiles.isNotEmpty()) {
@@ -3208,277 +2053,6 @@ suspend fun extractNpuModel(
             modelDir.deleteRecursively()
         }
 
-        withContext(Dispatchers.Main) {
-            onError(e.message ?: context.getString(R.string.unknown_error))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun EmbeddingManagerDialog(
-    context: Context,
-    onDismiss: () -> Unit,
-    onEmbeddingDeleted: () -> Unit,
-    onEmbeddingImported: () -> Unit,
-) {
-    var embeddingFiles by remember { mutableStateOf<List<Pair<File, Long>>>(emptyList()) }
-    var showDeleteConfirm by remember { mutableStateOf<File?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
-    val scope = rememberCoroutineScope()
-
-    suspend fun loadEmbeddings() {
-        val loaded = withContext(Dispatchers.IO) {
-            val embeddingsDir = ModelStorage.embeddingsDir(context)
-            if (!embeddingsDir.exists()) {
-                embeddingsDir.mkdirs()
-            }
-            embeddingsDir.listFiles()?.filter {
-                it.isFile && it.extension == "safetensors"
-            }?.sortedBy { it.name }?.map { it to it.length() } ?: emptyList()
-        }
-        embeddingFiles = loaded
-        isLoading = false
-    }
-
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-
-    val embeddingPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent(),
-    ) { uri ->
-        uri?.let {
-            scope.launch {
-                importEmbedding(context, it, {
-                    scope.launch { loadEmbeddings() }
-                    onEmbeddingImported()
-                }) { error ->
-                    errorMessage = error
-                }
-            }
-        }
-    }
-
-    if (errorMessage != null) {
-        AlertDialog(
-            onDismissRequest = { errorMessage = null },
-            title = { Text(stringResource(R.string.embedding_import_failed, "")) },
-            text = { Text(errorMessage ?: "") },
-            confirmButton = {
-                TextButton(onClick = { errorMessage = null }) {
-                    Text(stringResource(R.string.confirm))
-                }
-            },
-        )
-    }
-
-    LaunchedEffect(Unit) {
-        loadEmbeddings()
-    }
-
-    if (showDeleteConfirm != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = null },
-            title = { Text(stringResource(R.string.delete_embedding)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.delete_embedding_confirm,
-                        showDeleteConfirm!!.name,
-                    ),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val fileToDelete = showDeleteConfirm!!
-                        showDeleteConfirm = null
-                        scope.launch {
-                            val deleted = withContext(Dispatchers.IO) { fileToDelete.delete() }
-                            if (deleted) {
-                                onEmbeddingDeleted()
-                                loadEmbeddings()
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Text(stringResource(R.string.delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.embedding_manager)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(400.dp),
-            ) {
-                if (isLoading) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ContainedLoadingIndicator()
-                    }
-                } else if (embeddingFiles.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Description,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                stringResource(R.string.no_embeddings),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(
-                            items = embeddingFiles,
-                            key = { (file, _) -> file.absolutePath },
-                        ) { (file, fileSize) ->
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                ),
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Description,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                        Column {
-                                            Text(
-                                                text = file.nameWithoutExtension,
-                                                style = MaterialTheme.typography.titleSmall,
-                                            )
-                                            Text(
-                                                text = formatFileSize(fileSize),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-
-                                    IconButton(
-                                        onClick = { showDeleteConfirm = file },
-                                        colors = IconButtonDefaults.iconButtonColors(
-                                            contentColor = MaterialTheme.colorScheme.error,
-                                        ),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Delete,
-                                            contentDescription = stringResource(R.string.delete_embedding),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                FilledTonalButton(
-                    onClick = {
-                        embeddingPickerLauncher.launch("application/octet-stream")
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.import_embedding))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close))
-            }
-        },
-    )
-}
-
-suspend fun importEmbedding(context: Context, fileUri: Uri, onSuccess: () -> Unit, onError: (String) -> Unit) = withContext(Dispatchers.IO) {
-    try {
-        val embeddingsDir = ModelStorage.embeddingsDir(context)
-        if (!embeddingsDir.exists()) {
-            embeddingsDir.mkdirs()
-        }
-
-        val fileName =
-            context.contentResolver.query(fileUri, null, null, null, null)?.use { cursor ->
-                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                cursor.moveToFirst()
-                cursor.getString(nameIndex)
-            } ?: "embedding_${System.currentTimeMillis()}.safetensors"
-
-        // Validate file extension
-        if (!fileName.endsWith(".safetensors", ignoreCase = true)) {
-            withContext(Dispatchers.Main) {
-                onError(context.getString(R.string.only_safetensors_supported))
-            }
-            return@withContext
-        }
-
-        val targetFile = File(embeddingsDir, fileName)
-
-        context.contentResolver.openInputStream(fileUri)?.use { input ->
-            targetFile.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        }
-
-        withContext(Dispatchers.Main) {
-            onSuccess()
-        }
-    } catch (e: Exception) {
         withContext(Dispatchers.Main) {
             onError(e.message ?: context.getString(R.string.unknown_error))
         }
@@ -3729,257 +2303,4 @@ private fun getFileNameFromUri(context: Context, uri: Uri): String? = try {
 } catch (e: Exception) {
     Log.e("GetFileName", "Get file name from uri failed", e)
     null
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SettingNavCard(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(16.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SwitchSettingRow(
-    title: String,
-    description: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .toggleable(
-                value = checked,
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            )
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun AppearanceSection() {
-    val themeController = LocalThemeController.current
-    val state = themeController.state
-    val dynamicColorSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val isDark = when (state.darkMode) {
-        DarkModePreference.SYSTEM -> isSystemInDarkTheme()
-        DarkModePreference.LIGHT -> false
-        DarkModePreference.DARK -> true
-    }
-
-    Column {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(bottom = 12.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Palette,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                stringResource(R.string.appearance),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        }
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-        ) {
-            if (dynamicColorSupported) {
-                SwitchSettingRow(
-                    title = stringResource(R.string.dynamic_color),
-                    description = stringResource(R.string.dynamic_color_hint),
-                    checked = state.dynamicColor,
-                    onCheckedChange = { value ->
-                        themeController.update { it.copy(dynamicColor = value) }
-                    },
-                )
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    stringResource(R.string.theme_preset),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                    stringResource(R.string.theme_preset_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ThemePreset.entries.forEach { preset ->
-                        ThemeSwatch(
-                            preset = preset,
-                            isDark = isDark,
-                            selected = preset == state.preset && !state.dynamicColor,
-                            enabled = !state.dynamicColor,
-                            onClick = {
-                                themeController.update { it.copy(preset = preset) }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    stringResource(R.string.dark_mode),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        ButtonGroupDefaults.ConnectedSpaceBetween,
-                    ),
-                ) {
-                    val modes = DarkModePreference.entries
-                    modes.forEachIndexed { index, mode ->
-                        val shapes = when (index) {
-                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                            modes.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                        }
-                        ToggleButton(
-                            checked = mode == state.darkMode,
-                            onCheckedChange = { checked ->
-                                if (checked) themeController.update { it.copy(darkMode = mode) }
-                            },
-                            shapes = shapes,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    when (mode) {
-                                        DarkModePreference.SYSTEM -> R.string.dark_mode_system
-                                        DarkModePreference.LIGHT -> R.string.dark_mode_light
-                                        DarkModePreference.DARK -> R.string.dark_mode_dark
-                                    },
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ThemeSwatch(
-    preset: ThemePreset,
-    isDark: Boolean,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val scheme = preset.scheme(isDark)
-    val alpha = if (enabled) 1f else 0.45f
-    val description = stringResource(preset.nameRes)
-    val polygon = when (preset) {
-        ThemePreset.TANGERINE -> MaterialShapes.Cookie9Sided
-        ThemePreset.FOREST -> MaterialShapes.Clover4Leaf
-        ThemePreset.OCEAN -> MaterialShapes.Sunny
-        ThemePreset.AMBER -> MaterialShapes.Cookie6Sided
-    }
-    val shape = polygon.toShape()
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Surface(
-            onClick = onClick,
-            enabled = enabled,
-            shape = shape,
-            color = scheme.primary.copy(alpha = alpha),
-            border = if (selected) {
-                BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
-            } else {
-                null
-            },
-            modifier = Modifier
-                .size(48.dp)
-                .semantics { contentDescription = description },
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = scheme.onPrimary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-        }
-    }
 }

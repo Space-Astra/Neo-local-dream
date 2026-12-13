@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
 // running model and stay on the run screen.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryScreen(navController: NavController) {
+fun HistoryScreen(navController: NavController, isTopLevel: Boolean = false) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -112,11 +112,13 @@ fun HistoryScreen(navController: NavController) {
             TopAppBar(
                 title = { Text(stringResource(R.string.history_tab)) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.popBackStackIfResumed() }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            stringResource(R.string.back),
-                        )
+                    if (!isTopLevel) {
+                        IconButton(onClick = { navController.popBackStackIfResumed() }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                stringResource(R.string.back),
+                            )
+                        }
                     }
                 },
                 actions = {

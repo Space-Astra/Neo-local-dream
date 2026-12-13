@@ -525,4 +525,96 @@
     <string name="model_storage_name_clash">Download フォルダは大文字と小文字を区別しないため、次の名前が他のモデルや埋め込みを上書きしてしまいます: %1$s。先に名前を変更するか削除してください。</string>
     <string name="model_storage_conflict">%1$s には既に %2$s があります。どちらかを削除してから、もう一度お試しください。</string>
     <string name="model_storage_moving_blocked">モデルを移動中です。移動が終わってからもう一度お試しください。</string>
+
+    <!-- Phase 1: ナビゲーション・ツール・アセット管理センター -->
+    <string name="nav_models">モデル</string>
+    <string name="nav_gallery">ギャラリー</string>
+    <string name="nav_assets">アセット</string>
+    <string name="nav_tools">ツール</string>
+
+    <string name="tools_and_settings">ツールと設定</string>
+    <string name="tools_section">ツール</string>
+    <string name="tools_upscale_desc">QNN または MNN による 4× 画像超解像</string>
+    <string name="tools_remote_desc">ローカルネットワーク経由でモデルを共有・操作</string>
+    <string name="tools_assets_shortcut_desc">ストレージ、モデル、超解像、アドオン、キャッシュを管理</string>
+
+    <string name="assets_title">アセット管理</string>
+    <string name="assets_rescan">再スキャン</string>
+    <string name="assets_storage_overview">ストレージ概要</string>
+    <string name="assets_storage_free">空き容量: %1$s</string>
+    <string name="assets_storage_total_managed">管理合計: %1$s</string>
+    <string name="assets_quick_clean">クイック削除</string>
+    <string name="assets_storage_models_label">モデル</string>
+    <string name="assets_storage_upscalers_label">超解像</string>
+    <string name="assets_storage_history_label">履歴</string>
+    <string name="assets_storage_addons_label">アドオン</string>
+    <string name="assets_storage_caches_label">キャッシュ</string>
+
+    <string name="assets_tab_models">モデル</string>
+    <string name="assets_tab_downloads">ダウンロード</string>
+    <string name="assets_tab_upscalers">超解像モデル</string>
+    <string name="assets_tab_addons">アドオン</string>
+    <string name="assets_tab_presets">辞書・プリセット</string>
+    <string name="assets_tab_storage">ストレージ・キャッシュ</string>
+
+    <string name="assets_models_empty">インストール済みのモデルはありません</string>
+    <string name="assets_model_healthy">正常</string>
+    <string name="assets_model_incomplete">不完全</string>
+    <string name="assets_model_cache_size">キャッシュ: %1$s</string>
+    <string name="assets_model_patches">解像度パッチ: %1$s</string>
+    <string name="assets_model_files">ファイル (%1$d)</string>
+    <string name="assets_model_clear_cache">キャッシュ削除</string>
+    <string name="assets_model_delete_keep_history">モデル削除（履歴を残す）</string>
+    <string name="assets_model_delete_with_history">モデルと履歴を削除</string>
+    <string name="assets_model_detail_title">%1$s の詳細</string>
+
+    <string name="assets_downloads_idle">実行中のダウンロードはありません</string>
+    <string name="assets_downloads_idle_hint">モデルまたは超解像モデルからダウンロードを開始できます。</string>
+    <string name="assets_downloads_active">%1$s をダウンロード中</string>
+    <string name="assets_downloads_extracting">%1$s を展開中…</string>
+    <string name="assets_downloads_cancel">キャンセル</string>
+    <string name="assets_downloads_browse_models">モデル一覧を見る</string>
+
+    <string name="assets_upscalers_import">カスタム超解像モデルをインポート (.mnn / .bin)</string>
+    <string name="assets_upscalers_import_hint">4× MNN (CPU/GPU) および QNN (.bin) モデルに対応しています。</string>
+    <string name="assets_upscalers_import_success">超解像モデルをインポートしました: %1$s</string>
+    <string name="assets_upscalers_import_failed">インポート失敗: %1$s</string>
+    <string name="assets_upscalers_delete_confirm">超解像モデル「%1$s」を削除しますか？</string>
+    <string name="assets_upscalers_custom">カスタム</string>
+    <string name="assets_upscalers_not_downloaded">未ダウンロード</string>
+
+    <string name="assets_embeddings_title">エンベディング (Textual Inversion)</string>
+    <string name="assets_loras_title">LoRA ライブラリ（永続保存）</string>
+    <string name="assets_loras_empty">保存された LoRA はまだありません。インポートするとモデル変換時に繰り返し使用できます。</string>
+    <string name="assets_loras_import">LoRA をインポート (.safetensors)</string>
+    <string name="assets_loras_import_success">LoRA をインポートしました: %1$s</string>
+    <string name="assets_loras_import_failed">LoRA インポート失敗: %1$s</string>
+    <string name="assets_loras_delete_confirm">LoRA「%1$s」を削除しますか？</string>
+    <string name="assets_copy_trigger">トリガーをコピー</string>
+    <string name="assets_trigger_copied">トリガーをコピーしました: %1$s</string>
+
+    <string name="assets_tag_dicts_title">タグ補完辞書</string>
+    <string name="assets_presets_title">プロンプト・パラメータプリセット</string>
+    <string name="assets_presets_empty">プリセットはまだありません。新規作成またはクリップボードからインポートできます。</string>
+    <string name="assets_preset_add">新規プリセット</string>
+    <string name="assets_preset_edit">プリセット編集</string>
+    <string name="assets_preset_import_clipboard">クリップボードからインポート</string>
+    <string name="assets_preset_import_invalid">クリップボードに有効な Local Dream パラメータがありません</string>
+    <string name="assets_preset_name">プリセット名</string>
+    <string name="assets_preset_category">カテゴリ（任意）</string>
+    <string name="assets_preset_prompt">プロンプト</string>
+    <string name="assets_preset_negative">ネガティブプロンプト</string>
+    <string name="assets_preset_steps">ステップ数（任意）</string>
+    <string name="assets_preset_cfg">CFG（任意）</string>
+    <string name="assets_preset_scheduler">スケジューラ（任意）</string>
+    <string name="assets_preset_copied">プリセットをクリップボードにコピーしました</string>
+    <string name="assets_preset_delete_confirm">プリセット「%1$s」を削除しますか？</string>
+
+    <string name="assets_cache_breakdown">キャッシュと削除可能項目</string>
+    <string name="assets_cache_model_caches">モデルのプロンプト・OpenCL キャッシュ</string>
+    <string name="assets_cache_image_cache">アプリ画像・超解像一時キャッシュ</string>
+    <string name="assets_cache_temp_files">ダウンロード一時・孤立ファイル</string>
+    <string name="assets_cache_clear_action">削除</string>
+    <string name="assets_cache_cleared_bytes">%1$s を解放しました</string>
+    <string name="assets_lora_pick_from_library">LoRA ライブラリから選択</string>
 </resources>

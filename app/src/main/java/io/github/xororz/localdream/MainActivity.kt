@@ -9,28 +9,48 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import io.github.xororz.localdream.data.MigrationState
 import io.github.xororz.localdream.navigation.Screen
+import io.github.xororz.localdream.navigation.TopLevelDestination
 import io.github.xororz.localdream.ui.screens.HistoryScreen
 import io.github.xororz.localdream.ui.screens.MigrationScreen
 import io.github.xororz.localdream.ui.screens.ModelListScreen
 import io.github.xororz.localdream.ui.screens.ModelRunScreen
 import io.github.xororz.localdream.ui.screens.RemoteScreen
+import io.github.xororz.localdream.ui.screens.SettingsScreen
 import io.github.xororz.localdream.ui.screens.UpscaleScreen
+import io.github.xororz.localdream.ui.screens.assets.AssetsScreen
 import io.github.xororz.localdream.ui.theme.LocalDreamTheme
 import io.github.xororz.localdream.ui.theme.LocalThemeController
 import io.github.xororz.localdream.ui.theme.rememberThemeController
@@ -160,9 +180,102 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val RAIL_BREAKPOINT = 600.dp
+
+private fun NavHostController.navigateTopLevel(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 @Composable
 private fun AppContent() {
     val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
+    val isTopLevel = currentRoute in TopLevelDestination.routes
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= RAIL_BREAKPOINT
+
+        if (useRail) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (isTopLevel) {
+                    NavigationRail {
+                        TopLevelDestination.entries.forEach { destination ->
+                            val selected = currentRoute == destination.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = {
+                                    if (!selected) navController.navigateTopLevel(destination.route)
+                                },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) {
+                                            destination.selectedIcon
+                                        } else {
+                                            destination.unselectedIcon
+                                        },
+                                        contentDescription = stringResource(destination.labelRes),
+                                    )
+                                },
+                                label = { Text(stringResource(destination.labelRes)) },
+                            )
+                        }
+                    }
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    AppNavHost(navController = navController)
+                }
+            }
+        } else {
+            Scaffold(
+                bottomBar = {
+                    if (isTopLevel) {
+                        NavigationBar {
+                            TopLevelDestination.entries.forEach { destination ->
+                                val selected = currentRoute == destination.route
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        if (!selected) navController.navigateTopLevel(destination.route)
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) {
+                                                destination.selectedIcon
+                                            } else {
+                                                destination.unselectedIcon
+                                            },
+                                            contentDescription = stringResource(destination.labelRes),
+                                        )
+                                    },
+                                    label = { Text(stringResource(destination.labelRes)) },
+                                )
+                            }
+                        }
+                    }
+                },
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding),
+                ) {
+                    AppNavHost(navController = navController)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppNavHost(navController: NavHostController) {
     NavHost(
         navController = navController,
         startDestination = Screen.ModelList.route,
@@ -201,7 +314,18 @@ private fun AppContent() {
             UpscaleScreen(navController)
         }
         composable(Screen.History.route) {
-            HistoryScreen(navController)
+            HistoryScreen(navController = navController, isTopLevel = true)
+        }
+        composable(Screen.Assets.route) {
+            AssetsScreen(
+                onNavigateToModels = { navController.navigateTopLevel(Screen.ModelList.route) },
+            )
+        }
+        composable(Screen.Settings.route) {
+            SettingsScreen(
+                navController = navController,
+                onNavigateToAssets = { navController.navigateTopLevel(Screen.Assets.route) },
+            )
         }
         composable(Screen.RemoteLink.route) {
             RemoteScreen(navController)

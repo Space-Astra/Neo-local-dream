@@ -525,4 +525,96 @@
     <string name="model_storage_name_clash">Download 폴더는 대소문자를 구분하지 않으므로 다음 이름이 다른 모델이나 임베딩을 덮어씁니다: %1$s. 먼저 이름을 바꾸거나 삭제하세요.</string>
     <string name="model_storage_conflict">%1$s에 이미 %2$s이(가) 있습니다. 하나를 삭제한 뒤 다시 시도하세요.</string>
     <string name="model_storage_moving_blocked">모델을 이동하는 중입니다. 이동이 끝난 뒤 다시 시도하세요.</string>
+
+    <!-- Phase 1: 내비게이션, 도구 및 통합 에셋 센터 -->
+    <string name="nav_models">모델</string>
+    <string name="nav_gallery">갤러리</string>
+    <string name="nav_assets">에셋</string>
+    <string name="nav_tools">도구</string>
+
+    <string name="tools_and_settings">도구 및 설정</string>
+    <string name="tools_section">도구</string>
+    <string name="tools_upscale_desc">QNN 또는 MNN 기반 4× 이미지 초해상도</string>
+    <string name="tools_remote_desc">로컬 네트워크에서 모델 제어 또는 공유</string>
+    <string name="tools_assets_shortcut_desc">저장 공간, 모델, 업스케일러, 애드온 및 캐시 관리</string>
+
+    <string name="assets_title">에셋 센터</string>
+    <string name="assets_rescan">다시 스캔</string>
+    <string name="assets_storage_overview">저장소 개요</string>
+    <string name="assets_storage_free">남은 공간: %1$s</string>
+    <string name="assets_storage_total_managed">관리 용량: %1$s</string>
+    <string name="assets_quick_clean">빠른 정리</string>
+    <string name="assets_storage_models_label">모델</string>
+    <string name="assets_storage_upscalers_label">업스케일러</string>
+    <string name="assets_storage_history_label">기록</string>
+    <string name="assets_storage_addons_label">애드온</string>
+    <string name="assets_storage_caches_label">캐시</string>
+
+    <string name="assets_tab_models">생성 모델</string>
+    <string name="assets_tab_downloads">다운로드</string>
+    <string name="assets_tab_upscalers">업스케일러</string>
+    <string name="assets_tab_addons">애드온</string>
+    <string name="assets_tab_presets">사전 및 프리셋</string>
+    <string name="assets_tab_storage">저장소 및 캐시</string>
+
+    <string name="assets_models_empty">설치된 모델이 없습니다</string>
+    <string name="assets_model_healthy">정상</string>
+    <string name="assets_model_incomplete">불완전</string>
+    <string name="assets_model_cache_size">캐시: %1$s</string>
+    <string name="assets_model_patches">해상도 패치: %1$s</string>
+    <string name="assets_model_files">파일 (%1$d)</string>
+    <string name="assets_model_clear_cache">캐시 삭제</string>
+    <string name="assets_model_delete_keep_history">모델 삭제(기록 유지)</string>
+    <string name="assets_model_delete_with_history">모델 및 기록 삭제</string>
+    <string name="assets_model_detail_title">%1$s 세부 정보</string>
+
+    <string name="assets_downloads_idle">진행 중인 다운로드 없음</string>
+    <string name="assets_downloads_idle_hint">모델 또는 업스케일러 탭에서 항목을 선택해 다운로드를 시작하세요.</string>
+    <string name="assets_downloads_active">%1$s 다운로드 중</string>
+    <string name="assets_downloads_extracting">%1$s 압축 해제 중…</string>
+    <string name="assets_downloads_cancel">다운로드 취소</string>
+    <string name="assets_downloads_browse_models">모델 둘러보기</string>
+
+    <string name="assets_upscalers_import">커스텀 업스케일러 가져오기 (.mnn / .bin)</string>
+    <string name="assets_upscalers_import_hint">4× MNN(CPU/GPU) 및 QNN(.bin) 업스케일러 가중치를 지원합니다.</string>
+    <string name="assets_upscalers_import_success">업스케일러 가져오기 완료: %1$s</string>
+    <string name="assets_upscalers_import_failed">가져오기 실패: %1$s</string>
+    <string name="assets_upscalers_delete_confirm">업스케일러 \"%1$s\"을(를) 삭제할까요?</string>
+    <string name="assets_upscalers_custom">커스텀</string>
+    <string name="assets_upscalers_not_downloaded">미다운로드</string>
+
+    <string name="assets_embeddings_title">임베딩 (Textual Inversion)</string>
+    <string name="assets_loras_title">LoRA 라이브러리(영구 저장)</string>
+    <string name="assets_loras_empty">저장된 LoRA가 없습니다. 가져온 LoRA는 모델 변환 시 계속 재사용할 수 있습니다.</string>
+    <string name="assets_loras_import">LoRA 가져오기 (.safetensors)</string>
+    <string name="assets_loras_import_success">LoRA 가져오기 완료: %1$s</string>
+    <string name="assets_loras_import_failed">LoRA 가져오기 실패: %1$s</string>
+    <string name="assets_loras_delete_confirm">LoRA \"%1$s\"을(를) 삭제할까요?</string>
+    <string name="assets_copy_trigger">트리거 복사</string>
+    <string name="assets_trigger_copied">트리거 복사됨: %1$s</string>
+
+    <string name="assets_tag_dicts_title">태그 자동 완성 사전</string>
+    <string name="assets_presets_title">프롬프트 및 파라미터 프리셋</string>
+    <string name="assets_presets_empty">저장된 프리셋이 없습니다. 새로 만들거나 클립보드에서 가져오세요.</string>
+    <string name="assets_preset_add">새 프리셋</string>
+    <string name="assets_preset_edit">프리셋 편집</string>
+    <string name="assets_preset_import_clipboard">클립보드에서 가져오기</string>
+    <string name="assets_preset_import_invalid">클립보드에 유효한 Local Dream 파라미터가 없습니다</string>
+    <string name="assets_preset_name">프리셋 이름</string>
+    <string name="assets_preset_category">카테고리(선택)</string>
+    <string name="assets_preset_prompt">프롬프트</string>
+    <string name="assets_preset_negative">네거티브 프롬프트</string>
+    <string name="assets_preset_steps">스텝 수(선택)</string>
+    <string name="assets_preset_cfg">CFG(선택)</string>
+    <string name="assets_preset_scheduler">스케줄러(선택)</string>
+    <string name="assets_preset_copied">프리셋을 클립보드에 복사했습니다</string>
+    <string name="assets_preset_delete_confirm">프리셋 \"%1$s\"을(를) 삭제할까요?</string>
+
+    <string name="assets_cache_breakdown">캐시 및 정리 항목</string>
+    <string name="assets_cache_model_caches">모델 프롬프트 및 OpenCL 캐시</string>
+    <string name="assets_cache_image_cache">앱 이미지 및 업스케일 임시 캐시</string>
+    <string name="assets_cache_temp_files">다운로드 임시 및 잔여 파일</string>
+    <string name="assets_cache_clear_action">정리</string>
+    <string name="assets_cache_cleared_bytes">%1$s 확보됨</string>
+    <string name="assets_lora_pick_from_library">LoRA 라이브러리에서 선택</string>
 </resources>
