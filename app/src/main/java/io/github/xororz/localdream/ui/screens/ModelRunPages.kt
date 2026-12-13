@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -162,10 +163,10 @@ internal fun ModelRunResultPage(
                             contentDescription = null,
                             modifier = Modifier
                                 .size(48.dp)
-                                .graphicsLayer(
-                                    scaleX = iconScale.value,
-                                    scaleY = iconScale.value,
-                                ),
+                                .graphicsLayer {
+                                    scaleX = iconScale.value
+                                    scaleY = iconScale.value
+                                },
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
@@ -291,16 +292,19 @@ internal fun ModelRunResultPage(
                                 },
                                 label = "ImagePreviewCrossfade",
                             ) { (_, bitmap) ->
+                                val context = LocalContext.current
                                 bitmap?.let {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(
-                                            LocalContext.current,
-                                        )
+                                    val previewRequest = remember(it) {
+                                        ImageRequest.Builder(context)
                                             .data(it)
                                             .size(coil.size.Size.ORIGINAL)
                                             .crossfade(true)
-                                            .build(),
+                                            .build()
+                                    }
+                                    AsyncImage(
+                                        model = previewRequest,
                                         contentDescription = "generated image",
+                                        contentScale = ContentScale.Fit,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -340,19 +344,23 @@ internal fun ModelRunResultPage(
                                     recentHistory.take(20),
                                     key = { it.id },
                                 ) { item ->
+                                    val context = LocalContext.current
+                                    val thumbRequest = remember(item.imageFile.path) {
+                                        ImageRequest.Builder(context)
+                                            .data(item.imageFile)
+                                            .size(256)
+                                            .crossfade(true)
+                                            .build()
+                                    }
                                     Card(
                                         onClick = { onHistoryThumbClick(item) },
                                         modifier = Modifier.size(72.dp),
                                         shape = MaterialTheme.shapes.small,
                                     ) {
                                         AsyncImage(
-                                            model = ImageRequest.Builder(
-                                                LocalContext.current,
-                                            )
-                                                .data(item.imageFile)
-                                                .crossfade(true)
-                                                .build(),
+                                            model = thumbRequest,
                                             contentDescription = "thumb",
+                                            contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
@@ -521,7 +529,12 @@ internal fun ModelRunHistoryPage(
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        top = 16.dp,
+                        end = 16.dp,
+                        bottom = if (isSelectionMode) 96.dp else 16.dp,
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
@@ -534,6 +547,14 @@ internal fun ModelRunHistoryPage(
                         // every index below itemCount; guard anyway for safety.
                         val item = pagedItems[index] ?: return@items
                         val isSelected = item.id in selectedIds
+                        val context = LocalContext.current
+                        val gridImageRequest = remember(item.imageFile.path) {
+                            ImageRequest.Builder(context)
+                                .data(item.imageFile)
+                                .size(512)
+                                .crossfade(true)
+                                .build()
+                        }
                         Card(
                             modifier = Modifier.aspectRatio(1f),
                             shape = MaterialTheme.shapes.medium,
@@ -550,11 +571,9 @@ internal fun ModelRunHistoryPage(
                                 ),
                             ) {
                                 AsyncImage(
-                                    model = ImageRequest.Builder(LocalContext.current)
-                                        .data(item.imageFile)
-                                        .crossfade(true)
-                                        .build(),
+                                    model = gridImageRequest,
                                     contentDescription = "Generated image",
+                                    contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
 

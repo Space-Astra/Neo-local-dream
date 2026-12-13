@@ -312,7 +312,8 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
         launch(Dispatchers.IO) {
             try {
                 context.cacheDir.listFiles { file ->
-                    file.name.startsWith("upscaled_temp_") && file.name.endsWith(".jpg")
+                    file.name.startsWith("upscaled_temp_") &&
+                        (file.name.endsWith(".jpg") || file.name.endsWith(".png"))
                 }?.forEach { file ->
                     if (file.delete()) {
                         Log.d("UpscaleScreen", "Deleted temp file: ${file.name}")
@@ -417,8 +418,10 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = stringResource(R.string.add_image),
-                                    modifier = Modifier.size(48.dp),
-                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = iconAlpha.value),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .graphicsLayer { alpha = iconAlpha.value },
+                                    tint = MaterialTheme.colorScheme.primary,
                                 )
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
@@ -951,12 +954,12 @@ fun ZoomableImage(
             contentDescription = contentDescription,
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer(
-                    scaleX = currentScale,
-                    scaleY = currentScale,
-                    translationX = currentOffsetX,
-                    translationY = currentOffsetY,
-                ),
+                .graphicsLayer {
+                    scaleX = currentScale
+                    scaleY = currentScale
+                    translationX = currentOffsetX
+                    translationY = currentOffsetY
+                },
             contentScale = ContentScale.Fit,
         )
     }

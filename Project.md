@@ -1,0 +1,256 @@
+# Project.md — Neo-Local-Dream 深度架构分析、性能方案与演进蓝图
+
+> **当前基线**：基于 `xororz/local-dream` `3.0.0-alpha.8`（commit `acc081e`）演进，已启用独立包名 `io.github.spaceastra.neolocaldream`（`Neo Local Dream`，`3.1.0-alpha.1` / `versionCode = 75`），支持与原版并存安装。  
+> **维护目标**：在上游停止更新的背景下，持续优化端侧生图交互体验、建立可扩展的新模型下载与适配体系、打造统一资产管理中心，并在全流程严守移动端 RAM 与帧率性能底线。
+
+---
+
+## 1. 项目现状深度剖析
+
+### 1.1 系统架构全景
+
+```mermaid
+flowchart TB
+    subgraph AndroidApp["Android App (Kotlin + Jetpack Compose + M3 Expressive)"]
+        UI["UI Screens & ViewModels"]
+        Repo["ModelRepository / AssetInventory / HistoryManager (Room v3)"]
+        DL["ModelDownloadService (FGS)"]
+        Move["ModelMoveService + ModelStorage"]
+        GenSvc["BackgroundGenerationService (FGS)"]
+        BackSvc["BackendService (FGS 进程调谐)"]
+        Remote["RemoteHostServer (:8808) / RemoteApiClient"]
+    end
+
+    subgraph NativeProc["Native Subprocess (ARM64 ELF)"]
+        Core["libstable_diffusion_core.so (cpp-httplib :8081)"]
+        QNN["Qualcomm QNN HTP (v68-v85)<br/>SD1.5 NPU / SDXL / Anima / Upscaler"]
+        MNN["Alibaba MNN (CPU / OpenCL)<br/>SD1.5 CPU / SDXL MNN / CLIP / Safety / Upscaler"]
+        DiT["libdit_engine.so (dlopen ABI v5)<br/>happyyzy/stable-diffusion.cpp + ggml-hexagon"]
+    end
+
+    UI --> Repo
+    UI --> DL
+    UI --> GenSvc
+    UI --> BackSvc
+    Remote --> BackSvc
+    GenSvc -- "POST /generate (SSE)<br/>POST /upscale (RGB8->JPEG)" --> Core
+    UI -- "GET /health, POST /tokenize" --> Core
+    BackSvc -- "ProcessBuilder + Env" --> Core
+    Core --> QNN
+    Core --> MNN
+    Core -- "dlopen RTLD_LOCAL" --> DiT
+```
+
+### 1.2 原生推理引擎能力矩阵（已核实）
+
+| 后端 `--type` | 执行引擎 | 当前覆盖模型 | 硬件/架构要求 | 能力边界与特性 |
+|---|---|---|---|---|
+| `sd15cpu` | MNN CPU/OpenCL | 5 内置 + `.safetensors` 离线转换（可烘焙 LoRA） | 所有 arm64 | 128–512 动态尺寸、无限 token 分块；无 step 预览、无 UltraFix |
+| `sd15npu` | QNN HTP + MNN CLIP | 5 内置 + `.zip` 导入 | 骁龙 HTP v68+ | 默认 512 + `.patch` 分辨率扩展、支持 VAE Tiling 与 UltraFix |
+| `sdxl` | QNN HTP + 双 MNN CLIP | 4 内置（含 DMD2）+ `.zip` 导入 | 骁龙 8 Gen 3+（`SM8650+`） | 固定 1024 画布 + 宽高比裁切、支持 `--lowram` 与 UltraFix |
+| `sdxlmnn` | MNN CPU/OpenCL | 仅自定义 `.zip` 导入 | 所有 arm64（大内存） | 固定 1024 画布、640px VAE tile、支持 `--lowram` 与 UltraFix |
+| `anima` | 全 QNN HTP（双段 DiT + Wan2.1 VAE） | **原生已支持，但无内置下载入口** | 骁龙旗舰 NPU | 1024 画布、Qwen3+T5 双编码、FlowMatch、`--lowram` & `--anima_seq_dit`（12GB 省内存） |
+| `zimage` | `libdit_engine.so` (Hexagon) | Z-Image Turbo (6B) | 骁龙 `SM8550+`（8550–8650 用 ConvRot INT4；8750+ 用 FP8） | RoPE 512–2048 自由尺寸、>1536² 自动 VAE Tiling |
+| `klein` | `libdit_engine.so` (Hexagon) | FLUX.2 Klein 4B / 9B、FLUX.3 Image Klein | 同上 `SM8550+` | 原生多参考图编辑（`preset=flux2`）、自由尺寸 |
+| `qwen21` | `libdit_engine.so` (Hexagon) | Qwen Image 2.1 / 2.1 Turbo | 同上 `SM8550+` | 原生 VLM 多图参考编辑（`preset=qwen`）、**原生 4 通道 RGBA 透明图输出** |
+| `krea2turbo` | `libdit_engine.so` (Hexagon) | Krea 2 Turbo (12B) | 同上 `SM8550+` | FP4 MoE / ConvRot INT4、T2I / Img2Img / Inpaint |
+| `--upscaler_mode` / `/upscale` | QNN `.bin` **或 MNN `.mnn`** | 2 内置 QNN 超分（Anime / Realistic） | QNN 芯片或任意 CPU/GPU（MNN） | 固定 4× 倍率 192px 分块；**C++ 已支持 `.mnn`，但 UI 尚未暴露导入** |
+
+> **关键发现（C++ 能力缺口）**：`DitEngine.h`（ABI v5）仅接收单 `llm.gguf`（+ 可选 `llm_vision.gguf`），未暴露 `clip_l`/`clip_g`/`t5xxl` 与 `lora_model_dir`，因此 **FLUX.1 / Chroma / SD3.5** 与 **运行时动态 LoRA** 需在后续原生引擎阶段（Tier 2）升级 C++ 后开启；而 **Anima QNN、Z-Image / FLUX.2 Klein / Qwen / Krea 新变体与自定义 `.mnn`/`.bin` 超分模型**可依托现有原生二进制直接通过 Kotlin 层适配！
+
+### 1.3 现有核心痛点诊断
+
+1. **性能与稳定性隐患（高优先级）**：
+   - **重组风暴**：`ModelRunScreen`（4,023 行单函数）与 `ModelListScreen`（3,969 行单函数）状态高度耦合；页内假路由设置在展开/收起时每帧触发整页重组；结果页与超分页空状态无限循环动画导致静止时 60–120fps 重组；所有缩放视图使用值参版 `.graphicsLayer()`。
+   - **主线程内存分配与 OOM 风险**：`InpaintScreen` 手指每移动一像素都在主线程拷贝整张全分辨率 ARGB Bitmap（每秒 240–480 MB/s 临时分配）；`DrawScreen` 每帧全量软件重绘并反复创建 `BlurMaskFilter`；大图预览裸调 `BitmapFactory.decodeFile()` 无降采样，4K/5K 超分图易崩溃；未定制 Coil `ImageLoader` 内存上限。
+   - **主线程同步 I/O 与数据安全 Bug**：`TempCleaner` 漏识别 `ANIMA`/`ZIMAGE`/`KLEIN`/`QWEN_IMAGE_2_1`/`KREA_2_TURBO` 标记，点击清理会**误删内部存储的自定义 DiT/Anima 模型**；`UpscaleScreen` 漏删 `.png` 临时图；多个对话框在组合期直接调用 `file.length()` 或主线程删文件。
+2. **UI/UX 体验瓶颈**：
+   - 历史、超分、设备互联、设置 4 大核心入口全藏在首页右上角三点溢出菜单；未启用已引入的 `material3-adaptive`，强制锁死竖屏。
+   - `ModelRunScreen` 核心参数全藏在高级设置弹窗，无页内摘要条，滑块不支持手动输入；生图进度卡片没有页内停止按钮；模型下载/加载期间全屏阻塞遮罩锁死整个 App；本地导入图 UltraFix 仅能靠“长按超分图标”这种无提示隐藏手势触发。
+   - 全局 `HistoryScreen` 与模型内历史割裂（不能复现参数/跳转模型/发起超分），存在重置不清除 `modelIds` 的 Bug 及大图预览漏删除按钮的遗漏。
+   - `DrawScreen` 默认触控板模式上手门槛高且无 Redo；`InpaintScreen` 与 `DrawScreen` 图标表意混乱且不统一。
+3. **模型生态与下载瓶颈**：
+   - 模型清单完全硬编码在 `Model.kt`，无远程清单更新能力，也缺少 DiT 自定义导入与精度变体自选。
+   - 不支持 HTTP `Range` 字节级断点续传、无下载队列与暂停/恢复、无 HF Token 认证。
+   - **严重存储浪费**：DiT 模型间存在超过 **10 GB 的重复组件下载**（如 `Qwen Image 2.1` 与 `2.1 Turbo` 重复下载约 6.5GB 的 `Qwen3-VL-8B` + `mmproj` + `VAE`；`FLUX.3` 与 `Krea 2 Turbo` 重复下载 ~2.5GB 的 `Qwen3-VL-4B`；`FLUX.2 4B/9B` 与 `FLUX.3` 重复下载同一 `VAE`）。
+4. **资产入口严重碎片化**：
+   - Upscaler 在首页和设置中**完全没有管理入口**；Embedding 埋在 3 层设置深处；Tag 词表需先打开开关才展开导入按钮；LoRA 仅在 SD1.5 转换期存在且用完即删；没有全局存储空间可视化视图，也缺少参数/提示词预设管理。
+
+---
+
+## 2. 性能优先架构设计原则与预算
+
+在手机有限 RAM（8GB / 12GB / 16GB）和存储空间下，所有升级必须满足以下可量化预算：
+
+| 维度 | 目标基线 | 关键工程手段 |
+|---|---|---|
+| **JVM 堆与图片缓存** | Coil 内存缓存 <= 12% 可用堆；大图预览单张 <= 16–32 MB | 自定义 `ImageLoaderFactory`；缩略图按控件像素 `Size` 解码 + `RGB_565`；全屏预览按纹理上限安全降采样 |
+| **交互帧率** | 列表滑动、设置切换、画板涂抹、双指缩放稳定无掉帧 | 拆分巨型 Screen 为 `ViewModel` + 不可变 State；动画/手势全走 lambda `graphicsLayer`；`InpaintScreen`/`DrawScreen` 双层增量绘制 |
+| **主线程 I/O** | UI 线程零磁盘遍历/大文件读写 | 所有目录大小计算、模型扫描、词典/Embedding/日志读写迁至 `Dispatchers.IO` 并做结果缓存与事件驱动刷新 |
+| **存储与流量效率** | 同家族多 DiT 模型共装节省 35%–50% 空间与流量 | 引入共享组件池 `shared_blobs/`（内部存储硬/软链接零空间复用；共享存储同机文件复用免重下）+ Range 字节级断点续传 |
+| **后台与进程韧性** | 下载、搬迁、生图互不阻塞 UI 浏览 | 全屏阻塞层改为非阻塞顶部/底部状态条；保持 `ModelStorage.unlessMoving` 互斥锁；统一 `UpscaleScreen` 接入 `BackendService` |
+
+---
+
+## 3. 三大核心升级详细设计方案
+
+### 3.1 模块 A：更加好用的 UI 与工作流重构
+
+#### A1. 全新一级导航与响应式骨架
+取消将核心入口塞入右上角溢出菜单的做法，改用基于 `material3-adaptive` 的响应式主框架（紧凑屏用 `NavigationBar`，展开屏/平板用 `NavigationRail`）：
+
+```mermaid
+flowchart LR
+    Root["MainScaffold (Adaptive NavBar / NavRail)"]
+    Root --> T1["模型 / 创作<br/>ModelsScreen"]
+    Root --> T2["图库 / 历史<br/>GalleryScreen"]
+    Root --> T3["资产中心<br/>AssetsScreen"]
+    Root --> T4["工具与设置<br/>ToolsSettingsScreen"]
+
+    T1 --> Run["ModelRunScreen<br/>(生成工作台)"]
+    T2 -. "一键跳转模型并复现/编辑" .-> Run
+    T2 --> Upscale["UpscaleScreen<br/>(独立超分 + 卷帘对比)"]
+    T4 --> Upscale
+    T4 --> Remote["RemoteScreen<br/>(局域网互联 + IP复制/二维码/历史主机)"]
+    T3 --> ModelDetail["ModelAssetDetailScreen<br/>(单模型文件/缓存/Patch/参数管理)"]
+```
+
+#### A2. 模型列表页（`ModelsScreen`）升级
+- **顶部快检栏**：关键词搜索 + 一级状态筛选芯片（`全部` / `已安装` / `可下载`）+ 架构过滤芯片（`DiT` / `SDXL` / `Anima` / `SD1.5` / `CPU`）。
+- **继续上次创作快捷卡片**：置顶展示最近使用的已下载模型，一键直达运行页。
+- **信息丰富的模型卡片**：
+  - 精确区分架构与后端徽章（`DiT · FP8` / `DiT · INT4 ConvRot` / `Anima · NPU` / `SDXL · NPU` / `SDXL · MNN` / `SD1.5 · CPU`）。
+  - 展示能力标签（原生编辑 / 透明通道 / 自由分辨率）与**真实磁盘占用**（未下载显示预估体积及共享复用预计节省量）。
+  - 每张卡片提供显式 `MoreVert` 快捷菜单（置顶、查看资产详情、编辑默认参数、重命名、删除），同时保留长按批量管理。
+  - **非阻塞下载反馈**：卡片内联波浪进度条 + 暂停/取消按钮，顶部可折叠下载胶囊条，不再锁死整个首页。
+
+#### A3. 生图工作台（`ModelRunScreen`）解耦与体验升级
+- **代码架构重构**：拆分为 `ModelRunViewModel`、`GenerationUiState`、`PromptWorkspaceTab`、`ResultWorkspaceTab`、`HistoryWorkspaceTab`、`CanvasEditorHost`。
+- **核心参数一览条 + BottomSheet**：在提示词页直接展示当前参数芯片（尺寸/比例、步数、CFG、调度器、降噪、种子、批次），点选即弹出滑块 + 数字直输键盘；新增**提示词/参数预设快捷选择器**。
+- **页内可控生成过程**：进度卡片内提供显式「停止生成」按钮、步耗时/预计剩余时间、可折叠实时预览图；模型加载期改为顶部状态条，允许用户同时编辑提示词或翻阅历史。
+- **显性化高级功能**：
+  - 结果页与历史大图统一操作条（带清晰图标 + 短标签/Tooltip）：`收藏` / `参数与复现` / `送入编辑` / `超分` / `UltraFix` / `保存` / `删除`。
+  - 提供独立的「导入图片进行 UltraFix」显性入口（取代隐藏的长按手势），若当前条件不满足 UltraFix 则展示原因并提供「一键应用推荐设置」。
+- **画板与超分交互统一**：
+  - `DrawScreen` 默认使用**直触模式**（触控板模式移为可选开关），增加 **Redo 重做**、按抬笔分段撤销、标准语义图标与紧凑工具标签；滑块与取色器改用抬手异步落盘。
+  - `InpaintScreen` 重构双层增量绘制消除卡顿，增加「清空蒙版 / 反选蒙版 / 重置视图」，色板入口加明显色环提示。
+  - `UpscaleScreen` 统一走 `BackendService`（彻底移除私有裸 `ProcessBuilder` 进程），新增**左右拖拽卷帘对比模式**、一键重置缩放、直接将结果发往 UltraFix，并修复 `.png` 临时文件泄漏。
+- **全局图库打通（`GalleryScreen`）**：补齐一键跳转到对应模型并复现参数 / 送入 img2img / 直接超分；修复重置筛选保留 `modelIds` 及高亮漏判；为多选底栏自动补充底部列表留白。
+
+---
+
+### 3.2 模块 B：新模型支持、声明式清单与下载引擎 v2
+
+#### B1. 声明式混合模型清单（`ModelCatalog`）
+1. **离线内置基线** `app/src/main/assets/model_catalog.json` + **可选远程订阅源（Remote Feed URL）**：
+   - 将现有硬编码的 21 个生图模型 + 2 个超分模型迁移至标准 JSON Schema（`schemaVersion = 1`）。
+   - 支持用户订阅维护者提供的远程清单（如本仓库 `catalog/models.json`，支持镜像加速）或添加自定义第三方 JSON 源，本地落盘缓存（`filesDir/catalog_cache/`）+ 严格校验合法性（仅放行本 App 原生引擎支持的 `backendType`、合法相对路径、无路径穿越）。
+2. **Schema 核心字段设计**：
+   ```json
+   {
+     "schemaVersion": 1,
+     "updatedAt": "2026-12-13",
+     "models": [
+       {
+         "id": "z_image_turbo",
+         "name": "Z-Image Turbo",
+         "family": "dit",
+         "backendType": "zimage",
+         "markerFile": "ZIMAGE",
+         "minSocPartNumber": 8550,
+         "defaultSize": 1024,
+         "approximateBytes": 9448928051,
+         "capabilities": ["freeResolution"],
+         "defaults": { "steps": 8, "cfg": 1.0, "scheduler": "euler" },
+         "variants": {
+           "default": [
+             { "role": "dit", "remote": "Kijai/.../z-image-turbo_fp8_scaled_e4m3fn_KJ.safetensors", "local": "dit.safetensors", "sharedKey": null }
+           ],
+           "convrot": [
+             { "role": "dit", "remote": "JoaoZaokk/.../zimage_turbo_w4a4.safetensors", "local": "dit-convrot.safetensors", "sharedKey": null }
+           ]
+         },
+         "sharedComponents": [
+           { "role": "llm", "remote": "zhiyuanasad/z_image_turbo_adreno/resolve/main/llm.gguf", "local": "llm.gguf", "sharedKey": "llm_qwen3_4b_zimage_adreno" },
+           { "role": "vae", "remote": "zhiyuanasad/z_image_turbo_adreno/resolve/main/vae.safetensors", "local": "vae.safetensors", "sharedKey": "vae_zimage_adreno" },
+           { "role": "tokenizer", "remote": "Tongyi-MAI/Z-Image-Turbo/resolve/main/tokenizer/tokenizer.json", "local": "tokenizer.json", "sharedKey": "tok_zimage" }
+         ]
+       }
+     ]
+   }
+   ```
+3. **精度变体选择**：默认按芯片自动推荐（`SM8550–SM8650` 推荐 ConvRot INT4，`SM8750+` 推荐 FP8/GGUF），但允许高级用户在下载弹窗手动切换变体（例如 12GB 骁龙 8 Elite 选更轻的 ConvRot INT4 以防 OOM）。
+
+#### B2. 下载引擎 v2（`ModelDownloadService`）
+- **HTTP `Range` 字节级断点续传**：保留未完成的 `.part` 文件，续传时检测 `Accept-Ranges` 并发送 `Range: bytes=<existing>-`；处理 `206 Partial Content` 追加写入与 `416 Range Not Satisfiable` 边界；遇服务器不支持 Range 时安全回退全量下载。
+- **有序下载队列**：内部维护持久化队列状态（排队中 / 下载中 / 已暂停 / 校验解压中 / 失败可重试），单活跃任务串行拉取以保护移动网络稳定性与 RAM 占用，实时计算平滑下载速度（EMA）与剩余时间（ETA）。
+- **认证与网络增强**：支持可选 **HuggingFace Access Token**（存入私有加密/受保护偏好，仅发往 HF 或用户明确勾选的镜像域），支持自定义镜像源预设与连接重试（指数退避 3 次）。
+- **可选 SHA-256 校验**：清单提供 `sha256` 时在落地完成后异步流式校验，损坏时提示一键重下该损坏分片而不必重下整包。
+
+#### B3. 共享组件去重池（`SharedComponentStore`）
+针对多个 DiT 模型重复下载同款 `llm.gguf` / `llm_vision.gguf` / `vae.safetensors` / `tokenizer.json` 的空间黑洞：
+- **目录结构**：`<ModelStorage.root>/shared_blobs/<sharedKey>/<filename>` + 索引元数据 `shared_index.json`（记录 `sharedKey -> refModelIds[]`, `sizeBytes`, `sourceRemote`）。
+- **透明映射策略（零 C++ 改动）**：
+  - `Location.INTERNAL`（ext4/f2fs）：下载到 `shared_blobs/` 后，通过 `android.system.Os.link()`（硬链接，失败回退 `Os.symlink()`）映射到 `models/<modelId>/<localName>`；对 `libdit_engine.so` 完全透明，**重复组件零额外存储占用**。
+  - `Location.DOWNLOADS`（FUSE 共享存储通常禁链接）：检测 `shared_blobs/` 或其他已装模型中是否存在相同组件，若存在则执行**本地直接拷贝复用**（省去数 GB 下载流量与等待时间），并在资产页提示切换至内部存储可启用零空间链接去重。
+- **安全回收**：删除模型时更新引用计数，当某共享组件引用归零时提示/自动清理，或在资产页「共享组件」列表中统一查看与手动清理。
+- **跨存储迁移适配**：同步扩展 `ModelStorage.MOVED_DIRS` 与 `MoveJournal` 兼容 `shared_blobs/` 与 `loras/`（跨挂载点搬迁时先迁共享池再重建目标侧链接/副本）。
+
+#### B4. 新模型适配双阶段策略
+- **Tier 1 — 零 C++ 改动即可接入（复用现有 `libstable_diffusion_core.so` & `libdit_engine.so`）**：
+  1. **Anima QNN（2B 动漫特化）**：原生 `PipelineAnima` 及 `--lowram`/`--anima_seq_dit` 已完备，接入标准清单支持一键下载（待核验公开 QNN 权重源后入库）及 12GB RAM 自动提示开启分步加载。
+  2. **DiT 现有引擎家族新变体**：在核验 HuggingFace 真实仓库与格式兼容性后，经由 `model_catalog.json` 扩展支持如 **Z-Image Base / De-Turbo**（复用 `zimage`）、**FLUX.2 Klein Base 4B/9B**（复用 `klein`）、**Qwen-Image-Edit / 社区量化变体**（复用 `qwen21`）等，自动复用共享 LLM/VAE。
+  3. **自定义 DiT 组装与直下向导**：允许用户为自定义目录指定 `ditKind`（`zimage`/`klein`/`qwen21`/`krea2turbo`），按组件选取本地文件（或复用本机已有共享组件！）或粘贴 HuggingFace 路径直下，自动写入对应标记文件与 `config.json`。
+  4. **自定义 4× 超分模型导入（`.mnn` & `.bin`）**：补齐 UI 层对 MNN CPU/OpenCL `.mnn` 与 QNN `.bin` 超分模型的导入与管理，释放原生 `/upscale` 早已有之的通用超分能力。
+- **Tier 2 — 原生 C++ 引擎演进（需 Linux + QAIRT 2.51 + Hexagon SDK 6.7 + NDK r28/r29，建议建设 GitHub Actions 自动构建）**：
+  1. `DitEngine` ABI 升级至 v6：扩展 `clip_l_path` / `clip_g_path` / `t5xxl_path`，解锁 **FLUX.1 (Schnell/Dev)**、**Chroma**、**SD 3.5**。
+  2. 暴露 `lora_model_dir` 与请求级 LoRA 参数：实现 **DiT 运行时动态 LoRA**。
+  3. 暴露 DiT 采样器、Guidance、以及 `dit_backend` CPU/OpenCL 回退开关，扩大非骁龙旗舰设备覆盖面。
+
+---
+
+### 3.3 模块 C：统一资产管理页面（`AssetsScreen`）
+
+打造一级 Tab「资产」，整合此前分散在 5 个页面和 3 层弹窗中的所有端侧 AI 文件资产：
+
+```mermaid
+flowchart TD
+    Assets["AssetsScreen (资产管理中心)"]
+    Assets --> Header["存储概览仪表盘<br/>(总占用 / 可用空间 / 分类占比条 / 共享去重已节省)"]
+    Header --> Quick["快捷操作栏<br/>一键清理 | 存储位置与搬迁 | 备份与恢复"]
+
+    Assets --> Tabs["资产分类视图 (6 大模块)"]
+    Tabs --> C1["1. 生成模型<br/>真实体积 / 架构 / 完整性 / 缓存 / Patch / 导入向导"]
+    Tabs --> C2["2. 下载中心<br/>队列 / 暂停续传 / 速度ETA / 远程清单刷新"]
+    Tabs --> C3["3. 超分模型<br/>内置 Anime&Realistic + 自定义 .mnn/.bin 导入"]
+    Tabs --> C4["4. 扩展插件<br/>Embedding (维度识别/触发词) + 持久化 LoRA 库"]
+    Tabs --> C5["5. 词表与预设<br/>Tag 补全/翻译 CSV 索引 + 提示词/参数预设库"]
+    Tabs --> C6["6. 存储与缓存<br/>分项缓存清理 / 共享组件池详情 / 全量与轻量备份"]
+```
+
+- **性能保障设计**：
+  - 引入单例 `AssetInventoryRepository`，维护 `StateFlow<AssetInventorySnapshot>`；所有磁盘遍历在 `Dispatchers.IO` 异步执行，页面切换直接消费内存快照，仅在文件变更事件（下载完成、删除、导入、清理、搬迁）或用户下拉刷新时增量重扫。
+  - 引入持久化 `loras/` 目录（`<ModelStorage.root>/loras/`）：用户导入的 SD1.5 LoRA 不再在转换后被删除，可在多次自定义模型转换中复用，且在未来 Tier 2 动态 LoRA 上线后直接沿用。
+  - 提示词/参数预设库存于 Room 数据库（`AppDatabase` 升级至 v4，新增 `generation_presets` 表，编写无损 `MIGRATION_3_4`），支持分类、收藏、剪贴板导入/导出，并在 `ModelRunScreen` 一键套用。
+
+---
+
+## 4. 分阶段项目更新计划（Roadmap）
+
+每个阶段均要求做到**可编译、可测试、无回归、严格通过 `ktlintCheck` + `detekt` + 单元测试**。
+
+| 阶段 | 名称 | 核心目标与交付物 | 预计主要改动范围 | 状态 |
+|---|---|---|---|---|
+| **Phase 0** | **止血修复、测试基建与性能优化底座** | 1. 启用独立包名 `io.github.spaceastra.neolocaldream` 与 Debug 签名安全回退<br>2. 修复 `TempCleaner` 误删 DiT/Anima 自定义模型的高危 Bug 与 `dit_references.json` 漏清<br>3. 修复 `UpscaleScreen` `.png` 泄漏、`clearPreferencesForModel` 漏删、`CustomModelDialog` 滚动与重复 LoRA Key 崩溃、全局历史筛选重置与高亮 Bug、预览缺删除按钮<br>4. 实现 `LocalDreamApplication` 自定义 Coil `ImageLoaderFactory`（内存预算限制 + `RGB_565`）与安全降采样大图解码器<br>5. 修复 `InpaintScreen` 每帧 Bitmap 拷贝风暴与 `DrawScreen` 重绘抖动、消除空状态与缩放动画重组风暴、清零同步主线程 I/O<br>6. 补齐核心单测（`TempCleaner`、`ImageUtilsSampleSize`、`HistoryFilter`、`ModelConfig`）并验证构建链路 | `app/build.gradle.kts`, `TempCleaner.kt`, `Preferences.kt`, `LocalDreamApplication.kt`, `InpaintScreen.kt`, `DrawScreen.kt`, `HistoryScreen.kt`, `HistoryFilterUI.kt`, `ZoomableImageOverlay.kt`, `ModelRunPages.kt`, `ModelRunScreen.kt`, `ModelListScreen.kt`, `UpscaleScreen.kt`, `CropImageScreen.kt`, `RemoteScreen.kt`, `UltrafixImportDialog.kt`, `PromptTagTextField.kt`, `test/` | `已完成 (feat/phase0-stability-perf)` |
+| **Phase 1** | **新导航骨架与统一资产管理中心（MVP → 完整版）** | 1. 落地响应式一级导航（`Models` / `Gallery` / `Assets` / `Tools`），将设置面板从 `ModelListScreen` 假路由拆出为独立路由<br>2. 建设 `AssetInventoryRepository`（异步缓存存储统计）与 `AssetsScreen` 顶部存储仪表盘<br>3. 上线六大资产模块：生成模型详情与文件/缓存管理、超分模型统一管理（含自定义 `.mnn`/`.bin` 导入）、Embedding 与持久化 `loras/` 库、Tag 词表与 Room v4 预设库（`MIGRATION_3_4`）、分项缓存清理与增强备份<br>4. 清理死代码 `ui/theme/Color.kt`，补全四语种 `strings.xml` | `MainActivity.kt`, `Navigation.kt`, `data/assets/*`, `data/db/*`, `ui/screens/assets/*`, `ui/screens/SettingsScreen.kt`, `res/values*/strings.xml` | `规划中` |
+| **Phase 2** | **声明式模型清单、下载引擎 v2 与新模型适配（Tier 1）** | 1. 建设 `ModelCatalog`（内置 `assets/model_catalog.json` + 可选远程清单订阅与严格 Schema 校验）<br>2. 升级 `ModelDownloadService`：HTTP `Range` 字节级断点续传、有序下载队列、暂停/恢复/取消、网速与 ETA、可选 HF Token、SHA-256 校验<br>3. 落地 `SharedComponentStore`（共享 LLM/VAE/Tokenizer 去重池：内部存储硬/软链接零空间复用，共享存储免重复下载复用）<br>4. 上架 Tier 1 新模型与变体（Anima QNN、Z-Image / FLUX.2 Klein 社区变体、支持手动切换 FP8/GGUF/ConvRot 精度变体）与自定义 DiT 导入向导 | `assets/model_catalog.json`, `data/catalog/*`, `data/storage/SharedComponentStore.kt`, `service/ModelDownloadService.kt`, `data/Model.kt`, `data/ModelStorage.kt`, `test/` | `规划中` |
+| **Phase 3** | **生图工作台（`ModelRunScreen`）与视觉/交互全面焕新** | 1. 将 `ModelRunScreen`（4,023 行）与 `ModelListScreen`（3,969 行）拆分为 `ViewModel` + 不可变 State + 轻量组件<br>2. 生图页新增参数摘要芯片条、数值直输、预设一键应用、页内停止生成按钮、非阻塞下载/加载进度条、显性化 UltraFix 导入与引导<br>3. 打通全局图库一键跳转模型复现/编辑/超分；升级 `UpscaleScreen` 接入 `BackendService` 并新增卷帘对比模式；升级 `DrawScreen`（默认直触 + Redo + 分段撤销）与 `InpaintScreen`（清空/反选/统一图标）；升级 `RemoteScreen`（IP 复制/二维码/主机记忆） | `ui/screens/modelrun/*`, `ui/screens/models/*`, `ui/screens/HistoryScreen.kt`, `ui/screens/UpscaleScreen.kt`, `ui/screens/DrawScreen.kt`, `ui/screens/InpaintScreen.kt`, `ui/screens/RemoteScreen.kt` | `规划中` |
+| **Phase 4** | **原生 C++ 引擎与 CI 升级（Tier 2，可选独立线）** | 1. 搭建 GitHub Actions / Docker 构建流水线（QAIRT 2.51 + Hexagon SDK 6.7 + NDK r28/r29）自动化产出 `libstable_diffusion_core.so` 与 `libdit_engine.so`<br>2. 升级 `DitEngine` 至 ABI v6：支持多文本编码器（解锁 FLUX.1 / Chroma / SD 3.5）、DiT 运行时动态 LoRA、采样器/Guidance 自选与 CPU/OpenCL 回退<br>3. 扩展 `/upscale` 支持可选 PNG 无损透明输出与倍率配置 | `app/src/main/cpp/*`, `.github/workflows/*`, `data/Model.kt` | `远期规划` |
+
+---
+
+## 5. 环境与发布准备备忘
+
+1. **SDK 37 对齐**：本机需安装 Android SDK Platform 37 以运行完整编译与测试任务。
+2. **原生库注入策略**：在纯 Kotlin 阶段（Phase 0–3），建议在项目文档/脚本中提供一键从官方 `3.0.0-alpha.8` APK 提取 `jniLibs/`、`assets/qnnlibs/`、`assets/ditlibs/` 的辅助脚本，便于开发者直接产出可在真机完整推理的 APK，同时严守 `.gitignore` 不将大体积二进制提交至 Git 仓库。
+3. **版本与包名演进**：已确立独立包名 `io.github.spaceastra.neolocaldream`（应用名 `Neo Local Dream`，首版 `3.1.0-alpha.1` / `versionCode = 75`），支持与原版 `Local Dream` 并存安装；共享存储 `Download/LocalDream` 可实现跨应用复用大模型。

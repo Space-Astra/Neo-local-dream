@@ -16,7 +16,8 @@ import kotlinx.coroutines.withContext
  *
  *  - `temp_downloads/`        partial model `.tmp` files from an interrupted or
  *                             process-killed download (can be several GB).
- *  - tmp.txt / mask.txt / ultrafix.txt  base64 IPC buffers handed to the
+ *  - tmp.txt / mask.txt / ultrafix.txt / dit_references.json
+ *                             base64/JSON IPC buffers handed to the
  *                             generation service; safe to drop while idle.
  *  - .part files in history/  half-written images from a cancelled backup import.
  *  - models entries           entries under the models dir that aren't a usable
@@ -35,6 +36,24 @@ import kotlinx.coroutines.withContext
  */
 object TempCleaner {
     private const val TAG = "TempCleaner"
+
+    internal val CUSTOM_MODEL_MARKERS = setOf(
+        "finished",
+        "npucustom",
+        "SDXL",
+        "ANIMA",
+        "ZIMAGE",
+        "KLEIN",
+        "QWEN_IMAGE_2_1",
+        "KREA_2_TURBO",
+    )
+
+    internal val IPC_TEMP_FILES = listOf(
+        "tmp.txt",
+        "mask.txt",
+        "ultrafix.txt",
+        "dit_references.json",
+    )
 
     /** Total size in bytes of everything [clean] would remove right now. */
     suspend fun scan(context: Context): Long = withContext(Dispatchers.IO) {
@@ -81,8 +100,8 @@ object TempCleaner {
             }
         }
 
-        // Transient base64 IPC buffers.
-        for (name in listOf("tmp.txt", "mask.txt", "ultrafix.txt")) {
+        // Transient base64/JSON IPC buffers.
+        for (name in IPC_TEMP_FILES) {
             File(filesDir, name).takeIf { it.isFile }?.let { targets += it }
         }
 
@@ -97,19 +116,22 @@ object TempCleaner {
     // A models/ entry worth keeping. Conservative: anything that even looks
     // like a model, an upscaler or a built-in is preserved; only clearly
     // orphaned entries fall through to deletion.
-    private fun isRecognizedModelEntry(entry: File): Boolean {
+    internal fun isRecognizedModelEntry(entry: File): Boolean {
         // Stray files directly under models/ are never models.
         if (!entry.isDirectory) return false
         val name = entry.name
         // Built-in models (managed from the model list, downloaded or not).
         if (ModelRepository.isReservedModelId(name)) return true
-        // Upscalers share the models dir; never touch them.
-        if (name.startsWith("upscaler") || File(entry, "upscaler.bin").exists()) return true
+        // Upscalers share the models dir; never touch them (QNN .bin or MNN .mnn).
+        if (name.startsWith("upscaler") ||
+            File(entry, "upscaler.bin").exists() ||
+            File(entry, "upscaler.mnn").exists()
+        ) {
+            return true
+        }
         // Custom models are only listed once one of these markers is written,
         // so a marker-less dir is an unusable, half-finished import.
-        return File(entry, "finished").exists() ||
-            File(entry, "npucustom").exists() ||
-            File(entry, "SDXL").exists()
+        return CUSTOM_MODEL_MARKERS.any { marker -> File(entry, marker).exists() }
     }
 
     private fun sizeOf(file: File): Long = if (file.isDirectory) {

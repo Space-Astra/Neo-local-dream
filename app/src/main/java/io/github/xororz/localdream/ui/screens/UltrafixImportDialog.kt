@@ -23,6 +23,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -135,16 +136,20 @@ internal fun UltrafixImportDialog(
     } else {
         1f
     }
-    if (source != null && scale !in minScale..maxScale) {
-        scale = scale.coerceIn(minScale, maxScale)
+    LaunchedEffect(source, minScale, maxScale) {
+        if (source != null && scale !in minScale..maxScale) {
+            scale = scale.coerceIn(minScale, maxScale)
+        }
     }
+    val effectiveScale = if (source != null) scale.coerceIn(minScale, maxScale) else scale
+
     // Floor-align both dimensions to multiples of 8; minScale guarantees the
     // aligned values still satisfy the window (its bounds are 8-aligned, and
     // rounding - not truncating - the product keeps exact-bound scales from
     // slipping one pixel below it).
     fun aligned(value: Int): Int = (value.coerceAtLeast(8) / 8) * 8
-    val outWidth = source?.let { aligned((it.width * scale).roundToInt()) } ?: 0
-    val outHeight = source?.let { aligned((it.height * scale).roundToInt()) } ?: 0
+    val outWidth = source?.let { aligned((it.width * effectiveScale).roundToInt()) } ?: 0
+    val outHeight = source?.let { aligned((it.height * effectiveScale).roundToInt()) } ?: 0
 
     AlertDialog(
         onDismissRequest = { if (!working) onDismiss() },
@@ -173,8 +178,9 @@ internal fun UltrafixImportDialog(
                         }
                     }
                 } else {
+                    val sourceImageBitmap = remember(source) { source.asImageBitmap() }
                     Image(
-                        bitmap = source.asImageBitmap(),
+                        bitmap = sourceImageBitmap,
                         contentDescription = "import preview",
                         modifier = Modifier
                             .fillMaxWidth()

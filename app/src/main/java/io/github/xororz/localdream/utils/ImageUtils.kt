@@ -63,6 +63,37 @@ private fun nextSaveFilename(extension: String): String {
 // downscaling the native result on the client.
 const val UPSCALER_NATIVE_SCALE = 4
 
+// Upper bound for decoding preview bitmaps into hardware-accelerated Canvas.
+// Keeps 4K/8K upscaled results under GPU texture limits and avoids OOM spikes.
+const val MAX_DISPLAY_BITMAP_DIMENSION = 2048
+
+internal fun calculateInSampleSize(rawWidth: Int, rawHeight: Int, maxDimension: Int): Int {
+    if (rawWidth <= 0 || rawHeight <= 0 || maxDimension <= 0) return 1
+    var inSampleSize = 1
+    while ((rawWidth / inSampleSize) > maxDimension || (rawHeight / inSampleSize) > maxDimension) {
+        inSampleSize *= 2
+    }
+    return inSampleSize
+}
+
+/**
+ * Decodes [path] bounded by [maxDimension] on its longest edge so full-screen
+ * previews of 4K+ upscaled/UltraFix outputs stay well within JVM heap and
+ * hardware Canvas texture limits.
+ */
+fun decodeSampledBitmapForDisplay(
+    path: String,
+    maxDimension: Int = MAX_DISPLAY_BITMAP_DIMENSION,
+): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val options = BitmapFactory.Options().apply {
+        inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
+    }
+    return BitmapFactory.decodeFile(path, options)
+}
+
 private fun applyScaledAlpha(
     rgbBitmap: Bitmap,
     alphaBytes: ByteArray,

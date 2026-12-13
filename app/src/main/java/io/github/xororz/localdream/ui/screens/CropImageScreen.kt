@@ -96,12 +96,17 @@ fun CropImageScreen(
                     .get(cropifyState) as State<androidx.compose.ui.geometry.Rect>
                 val imageRect = imageRectState.value
 
-                // Get original image dimensions
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(imageUri)!!.use {
-                    BitmapFactory.decodeStream(it, null, options)
+                // Read original image bounds and encode cropped PNG off the main thread.
+                val (originalWidth, base64String) = withContext(Dispatchers.IO) {
+                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(imageUri)!!.use {
+                        BitmapFactory.decodeStream(it, null, options)
+                    }
+                    val byteArrayOutputStream = ByteArrayOutputStream()
+                    androidBitmap.compress(Bitmap.CompressFormat.PNG, 90, byteArrayOutputStream)
+                    val byteArray = byteArrayOutputStream.toByteArray()
+                    options.outWidth to Base64.getEncoder().encodeToString(byteArray)
                 }
-                val originalWidth = options.outWidth
 
                 // Calculate crop rect in original image coordinates
                 val scale = originalWidth.toFloat() / imageRect.width
@@ -111,13 +116,6 @@ fun CropImageScreen(
                 val cropHeight = (frameRect.height * scale).toInt()
 
                 val cropRect = AndroidRect(cropX, cropY, cropX + cropWidth, cropY + cropHeight)
-
-                val base64String = withContext(Dispatchers.IO) {
-                    val byteArrayOutputStream = ByteArrayOutputStream()
-                    androidBitmap.compress(Bitmap.CompressFormat.PNG, 90, byteArrayOutputStream)
-                    val byteArray = byteArrayOutputStream.toByteArray()
-                    Base64.getEncoder().encodeToString(byteArray)
-                }
                 onCropComplete(base64String, androidBitmap, cropRect)
             } catch (e: Exception) {
                 errorMessage = msgErrorWithDetail.format(e.message ?: msgUnknownError)

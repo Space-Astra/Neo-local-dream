@@ -38,8 +38,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path as ComposePath
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -125,18 +131,24 @@ fun InpaintScreen(
         }
     }
 
-    val tempBitmap = remember {
-        createBitmap(originalBitmap.width, originalBitmap.height).apply {
-            val canvas = Canvas(this)
-            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+    val originalImageBitmap = remember(originalBitmap) { originalBitmap.asImageBitmap() }
+
+    val committedBuffers = remember(originalBitmap.width, originalBitmap.height) {
+        Array(2) {
+            createBitmap(originalBitmap.width, originalBitmap.height).apply {
+                Canvas(this).drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            }
         }
     }
-    var displayMaskBitmap by remember { mutableStateOf(tempBitmap.asImageBitmap()) }
+    var activeBufferIndex by remember { mutableIntStateOf(0) }
+    var committedMaskImage by remember { mutableStateOf(committedBuffers[0].asImageBitmap()) }
 
     val androidPath = remember { Path() }
+    val liveComposePath = remember { ComposePath() }
     var brushSizeDpValue by remember { mutableFloatStateOf(30f) }
     var isDrawing by remember { mutableStateOf(false) }
     val currentPathPoints = remember { mutableStateListOf<Offset>() }
+    var liveStrokeTick by remember { mutableIntStateOf(0) }
 
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -235,8 +247,10 @@ fun InpaintScreen(
         return max(1f, brushSizeInScreenPx * scale)
     }
 
-    fun updateDisplayMask() {
-        val canvas = Canvas(tempBitmap)
+    fun rebuildCommittedMask() {
+        val nextIndex = 1 - activeBufferIndex
+        val target = committedBuffers[nextIndex]
+        val canvas = Canvas(target)
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
 
         pathHistory.forEach { pathData ->
@@ -257,28 +271,8 @@ fun InpaintScreen(
             }
         }
 
-        if (isDrawing && currentPathPoints.size > 1) {
-            val paint = when (currentToolMode) {
-                ToolMode.BRUSH -> brushPaint
-                ToolMode.ERASER -> eraserPaint
-            }
-
-            paint.strokeWidth = convertDpToImagePixels(
-                brushSizeDpValue,
-                density,
-                imageRect,
-                originalBitmap.width,
-            ) / scale
-            androidPath.reset()
-            androidPath.moveTo(currentPathPoints[0].x, currentPathPoints[0].y)
-            for (i in 1 until currentPathPoints.size) {
-                androidPath.lineTo(currentPathPoints[i].x, currentPathPoints[i].y)
-            }
-            canvas.drawPath(androidPath, paint)
-        }
-
-        displayMaskBitmap =
-            tempBitmap.copy(tempBitmap.config ?: Bitmap.Config.ARGB_8888, true).asImageBitmap()
+        activeBufferIndex = nextIndex
+        committedMaskImage = target.asImageBitmap()
     }
 
     fun processMask() {
@@ -286,34 +280,38 @@ fun InpaintScreen(
             isLoading = true
             errorMessage = null
             try {
-                val finalMaskCanvas = Canvas(maskBitmap)
-                finalMaskCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                val historySnapshot = pathHistory.toList()
+                val base64String = withContext(Dispatchers.Default) {
+                    val exportPath = Path()
+                    val exportBrush = Paint(finalPaint)
+                    val exportEraser = Paint(eraserPaint)
+                    val finalMaskCanvas = Canvas(maskBitmap)
+                    finalMaskCanvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
 
-                for (pathData in pathHistory) {
-                    if (pathData.points.isEmpty()) continue
+                    for (pathData in historySnapshot) {
+                        if (pathData.points.isEmpty()) continue
 
-                    val paint = when (pathData.mode) {
-                        ToolMode.BRUSH -> finalPaint
-                        ToolMode.ERASER -> eraserPaint
+                        val paint = when (pathData.mode) {
+                            ToolMode.BRUSH -> exportBrush
+                            ToolMode.ERASER -> exportEraser
+                        }
+
+                        paint.strokeWidth = pathData.size
+
+                        exportPath.reset()
+                        exportPath.moveTo(pathData.points[0].x, pathData.points[0].y)
+                        for (i in 1 until pathData.points.size) {
+                            exportPath.lineTo(pathData.points[i].x, pathData.points[i].y)
+                        }
+                        finalMaskCanvas.drawPath(exportPath, paint)
                     }
 
-                    paint.strokeWidth = pathData.size
-
-                    androidPath.reset()
-                    androidPath.moveTo(pathData.points[0].x, pathData.points[0].y)
-                    for (i in 1 until pathData.points.size) {
-                        androidPath.lineTo(pathData.points[i].x, pathData.points[i].y)
-                    }
-                    finalMaskCanvas.drawPath(androidPath, paint)
-                }
-
-                val base64String = withContext(Dispatchers.IO) {
                     val byteArrayOutputStream = ByteArrayOutputStream()
                     maskBitmap.compress(Bitmap.CompressFormat.PNG, 100, byteArrayOutputStream)
                     val byteArray = byteArrayOutputStream.toByteArray()
                     Base64.getEncoder().encodeToString(byteArray)
                 }
-                onInpaintComplete(base64String, originalBitmap, maskBitmap, pathHistory.toList())
+                onInpaintComplete(base64String, originalBitmap, maskBitmap, historySnapshot)
             } catch (e: Exception) {
                 errorMessage = msgErrorWithDetail.format(e.message ?: msgUnknownError)
                 e.printStackTrace()
@@ -327,7 +325,7 @@ fun InpaintScreen(
         if (pathHistory.isNotEmpty()) {
             val lastPath = pathHistory.removeAt(pathHistory.size - 1)
             redoStack.add(lastPath)
-            updateDisplayMask()
+            rebuildCommittedMask()
         }
     }
 
@@ -335,7 +333,7 @@ fun InpaintScreen(
         if (redoStack.isNotEmpty()) {
             val pathToRedo = redoStack.removeAt(redoStack.size - 1)
             pathHistory.add(pathToRedo)
-            updateDisplayMask()
+            rebuildCommittedMask()
         }
     }
 
@@ -343,15 +341,9 @@ fun InpaintScreen(
 
     LaunchedEffect(
         pathHistory.size,
-        currentPathPoints.size,
-        isDrawing,
-        imageRect,
-        density,
         displayUpdateTrigger,
-        currentToolMode,
-        scale,
     ) {
-        updateDisplayMask()
+        rebuildCommittedMask()
     }
 
     if (showColorPicker) {
@@ -523,10 +515,12 @@ fun InpaintScreen(
                                                 )
                                                 currentPathPoints.clear()
                                                 redoStack.clear()
+                                                liveStrokeTick++
                                             }
                                         } else {
                                             isDrawing = false
                                             currentPathPoints.clear()
+                                            liveStrokeTick++
                                         }
                                         break
                                     }
@@ -593,6 +587,7 @@ fun InpaintScreen(
                                         val imgPt = mapToImageCoordinate(cPos)
                                         if (imgPt != null) {
                                             currentPathPoints.add(imgPt)
+                                            liveStrokeTick++
                                         }
                                         change.consume()
                                         prevPointers = listOf(change.position)
@@ -604,32 +599,74 @@ fun InpaintScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer(
-                                scaleX = scale,
-                                scaleY = scale,
-                                translationX = offsetX,
-                                translationY = offsetY,
-                            ),
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = offsetX
+                                translationY = offsetY
+                            },
                     ) {
                         Image(
-                            bitmap = originalBitmap.asImageBitmap(),
+                            bitmap = originalImageBitmap,
                             contentDescription = "Original Image",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize(),
                         )
 
                         Canvas(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                    alpha = 0.6f
+                                },
                         ) {
+                            liveStrokeTick
                             val rect = imageRect ?: return@Canvas
                             drawImage(
-                                image = displayMaskBitmap,
+                                image = committedMaskImage,
                                 srcOffset = IntOffset.Zero,
-                                srcSize = IntSize(tempBitmap.width, tempBitmap.height),
+                                srcSize = IntSize(originalBitmap.width, originalBitmap.height),
                                 dstOffset = IntOffset(rect.left.toInt(), rect.top.toInt()),
                                 dstSize = IntSize(rect.width.toInt(), rect.height.toInt()),
-                                alpha = 0.6f,
                             )
+
+                            if (isDrawing && currentPathPoints.size > 1) {
+                                val scaleX = rect.width / originalBitmap.width.toFloat()
+                                val scaleY = rect.height / originalBitmap.height.toFloat()
+                                liveComposePath.reset()
+                                val p0 = currentPathPoints[0]
+                                liveComposePath.moveTo(
+                                    rect.left + p0.x * scaleX,
+                                    rect.top + p0.y * scaleY,
+                                )
+                                for (i in 1 until currentPathPoints.size) {
+                                    val pt = currentPathPoints[i]
+                                    liveComposePath.lineTo(
+                                        rect.left + pt.x * scaleX,
+                                        rect.top + pt.y * scaleY,
+                                    )
+                                }
+                                val strokePx = with(density) { brushSizeDpValue.dp.toPx() } / scale
+                                drawPath(
+                                    path = liveComposePath,
+                                    color = if (currentToolMode == ToolMode.BRUSH) {
+                                        ComposeColor(brushColor)
+                                    } else {
+                                        ComposeColor.Transparent
+                                    },
+                                    style = Stroke(
+                                        width = strokePx,
+                                        cap = StrokeCap.Round,
+                                        join = StrokeJoin.Round,
+                                    ),
+                                    blendMode = if (currentToolMode == ToolMode.BRUSH) {
+                                        BlendMode.Src
+                                    } else {
+                                        BlendMode.Clear
+                                    },
+                                )
+                            }
                         }
                     }
                 }

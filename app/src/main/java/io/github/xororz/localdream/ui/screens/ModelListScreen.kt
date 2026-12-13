@@ -1314,11 +1314,9 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                                             }
                                         },
                                     trailingIcon = {
-                                        IconButton(onClick = {}) {
-                                            ExposedDropdownMenuDefaults.TrailingIcon(
-                                                expanded = expanded,
-                                            )
-                                        }
+                                        ExposedDropdownMenuDefaults.TrailingIcon(
+                                            expanded = expanded,
+                                        )
                                     },
                                     singleLine = true,
                                 )
@@ -2847,8 +2845,10 @@ fun CustomModelDialog(
     val loraPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri ->
-        uri?.let {
-            selectedLoraFiles = selectedLoraFiles + LoRAFile(it)
+        uri?.let { picked ->
+            if (selectedLoraFiles.none { it.uri == picked }) {
+                selectedLoraFiles = selectedLoraFiles + LoRAFile(picked)
+            }
         }
     }
 
@@ -2857,7 +2857,9 @@ fun CustomModelDialog(
         title = { Text(stringResource(R.string.add_custom_model)) },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Text(
@@ -3220,19 +3222,22 @@ fun EmbeddingManagerDialog(
     onEmbeddingDeleted: () -> Unit,
     onEmbeddingImported: () -> Unit,
 ) {
-    var embeddingFiles by remember { mutableStateOf<List<File>>(emptyList()) }
+    var embeddingFiles by remember { mutableStateOf<List<Pair<File, Long>>>(emptyList()) }
     var showDeleteConfirm by remember { mutableStateOf<File?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
 
-    fun loadEmbeddings() {
-        val embeddingsDir = ModelStorage.embeddingsDir(context)
-        if (!embeddingsDir.exists()) {
-            embeddingsDir.mkdirs()
+    suspend fun loadEmbeddings() {
+        val loaded = withContext(Dispatchers.IO) {
+            val embeddingsDir = ModelStorage.embeddingsDir(context)
+            if (!embeddingsDir.exists()) {
+                embeddingsDir.mkdirs()
+            }
+            embeddingsDir.listFiles()?.filter {
+                it.isFile && it.extension == "safetensors"
+            }?.sortedBy { it.name }?.map { it to it.length() } ?: emptyList()
         }
-        embeddingFiles = embeddingsDir.listFiles()?.filter {
-            it.isFile && it.extension == "safetensors"
-        }?.sortedBy { it.name } ?: emptyList()
+        embeddingFiles = loaded
         isLoading = false
     }
 
@@ -3244,7 +3249,7 @@ fun EmbeddingManagerDialog(
         uri?.let {
             scope.launch {
                 importEmbedding(context, it, {
-                    loadEmbeddings()
+                    scope.launch { loadEmbeddings() }
                     onEmbeddingImported()
                 }) { error ->
                     errorMessage = error
@@ -3286,11 +3291,14 @@ fun EmbeddingManagerDialog(
                 TextButton(
                     onClick = {
                         val fileToDelete = showDeleteConfirm!!
-                        if (fileToDelete.delete()) {
-                            onEmbeddingDeleted()
-                            loadEmbeddings()
-                        }
                         showDeleteConfirm = null
+                        scope.launch {
+                            val deleted = withContext(Dispatchers.IO) { fileToDelete.delete() }
+                            if (deleted) {
+                                onEmbeddingDeleted()
+                                loadEmbeddings()
+                            }
+                        }
                     },
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = MaterialTheme.colorScheme.error,
@@ -3354,7 +3362,10 @@ fun EmbeddingManagerDialog(
                             .fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(embeddingFiles) { file ->
+                        items(
+                            items = embeddingFiles,
+                            key = { (file, _) -> file.absolutePath },
+                        ) { (file, fileSize) ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(
@@ -3384,7 +3395,7 @@ fun EmbeddingManagerDialog(
                                                 style = MaterialTheme.typography.titleSmall,
                                             )
                                             Text(
-                                                text = formatFileSize(file.length()),
+                                                text = formatFileSize(fileSize),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -3766,6 +3777,11 @@ private fun SwitchSettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -3783,7 +3799,7 @@ private fun SwitchSettingRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
         )
     }
 }

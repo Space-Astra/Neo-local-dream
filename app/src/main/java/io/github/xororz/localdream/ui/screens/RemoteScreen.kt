@@ -45,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -71,8 +72,10 @@ import io.github.xororz.localdream.navigation.popBackStackIfResumed
 import io.github.xororz.localdream.remote.RemoteProtocol
 import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.RemoteHostService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * "Device Link" screen: host-mode dashboard (this device is controlled by
@@ -179,8 +182,14 @@ fun RemoteScreen(navController: NavController, modifier: Modifier = Modifier) {
                                 stringResource(R.string.remote_host_addresses),
                                 style = MaterialTheme.typography.titleSmall,
                             )
-                            val addresses = remember(hostRunning) {
-                                RemoteHostService.localIpAddresses()
+                            val addresses by produceState<List<String>>(emptyList(), hostRunning) {
+                                value = if (hostRunning) {
+                                    withContext(Dispatchers.IO) {
+                                        RemoteHostService.localIpAddresses()
+                                    }
+                                } else {
+                                    emptyList()
+                                }
                             }
                             if (addresses.isEmpty()) {
                                 Text(

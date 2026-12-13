@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Favorite
@@ -152,6 +153,7 @@ import io.github.xororz.localdream.data.TagAutocompleteRepository
 import io.github.xororz.localdream.data.TagMatchType
 import io.github.xororz.localdream.data.TagSuggestion
 import io.github.xororz.localdream.data.UpscalerRepository
+import io.github.xororz.localdream.navigation.popBackStackIfResumed
 import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.BackgroundGenerationService
 import io.github.xororz.localdream.service.BackgroundGenerationService.GenerationState
@@ -168,6 +170,7 @@ import io.github.xororz.localdream.utils.ImportedParams
 import io.github.xororz.localdream.utils.LogCapture
 import io.github.xororz.localdream.utils.ParamShare
 import io.github.xororz.localdream.utils.ParamShareField
+import io.github.xororz.localdream.utils.decodeSampledBitmapForDisplay
 import io.github.xororz.localdream.utils.performUpscale
 import io.github.xororz.localdream.utils.reportImage
 import io.github.xororz.localdream.utils.saveImage
@@ -609,7 +612,8 @@ fun ModelRunScreen(
     fun clearImg2imgState() {
         selectedImageUri = null
         editReferenceImages.clear()
-        File(context.filesDir, "dit_references.json").delete()
+        val refFile = File(context.filesDir, "dit_references.json")
+        scope.launch(Dispatchers.IO) { refFile.delete() }
         croppedBitmap = null
         drawingOverlayBitmap = null
         maskBitmap = null
@@ -1337,7 +1341,7 @@ fun ModelRunScreen(
     fun handleExit() {
         cleanup()
         BackgroundGenerationService.clearCompleteState()
-        navController.navigateUp()
+        navController.popBackStackIfResumed()
     }
 
     // Stops the in-flight generation (single or batch) but keeps the backend
@@ -3509,7 +3513,7 @@ fun ModelRunScreen(
         val detailImagePath = selectedHistoryItem?.imageFile?.absolutePath
         val historyBitmap by produceState<Bitmap?>(null, detailImagePath) {
             value = withContext(Dispatchers.IO) {
-                detailImagePath?.let { BitmapFactory.decodeFile(it) }
+                detailImagePath?.let { decodeSampledBitmapForDisplay(it) }
             }
         }
         val dismissDetail = {
@@ -3517,8 +3521,9 @@ fun ModelRunScreen(
             selectedHistoryItem = null
         }
         // Same gating as the result page, applied to the previewed item. The
-        // click path loads the item into the result-page state (exactly like
-        // tapping a thumbnail) and reuses the regular upscale/ultrafix flows.
+        // click path loads the full-resolution image into the result-page state
+        // before launching upscale/ultrafix so preview downsampling never lowers
+        // output quality.
         val detailItem = selectedHistoryItem
         val detailIdle = !isRunning && !isUpscaling && !isUltrafixPreparing
         val detailCanUpscale = historyBitmap != null && detailItem != null &&
@@ -3530,16 +3535,22 @@ fun ModelRunScreen(
             maxOf(detailItem.params.width, detailItem.params.height) > 1024 &&
             minOf(detailItem.params.width, detailItem.params.height) >=
             maxOf(currentWidth, currentHeight, 512)
-        val loadDetailIntoResult = fun(): Boolean {
-            val bmp = historyBitmap ?: return false
-            val item = detailItem ?: return false
-            currentBitmap = bmp
-            generationParams = item.params
-            generationParamsModelId = item.modelId
-            currentDisplayedHistoryId = item.id
-            imageVersion++
-            dismissDetail()
-            return true
+        val loadDetailIntoResultAndRun = fun(onLoaded: () -> Unit) {
+            val item = detailItem ?: return
+            scope.launch {
+                val fullBmp = withContext(Dispatchers.IO) {
+                    BitmapFactory.decodeFile(item.imageFile.absolutePath)
+                } ?: historyBitmap
+                if (fullBmp != null) {
+                    currentBitmap = fullBmp
+                    generationParams = item.params
+                    generationParamsModelId = item.modelId
+                    currentDisplayedHistoryId = item.id
+                    imageVersion++
+                    dismissDetail()
+                    onLoaded()
+                }
+            }
         }
         ZoomableImageOverlay(
             bitmap = historyBitmap,
@@ -3578,9 +3589,7 @@ fun ModelRunScreen(
                         icon = Icons.Default.AutoFixHigh,
                         contentDescription = "upscale image",
                         onClick = {
-                            if (loadDetailIntoResult()) {
-                                showUpscalerDialog = true
-                            }
+                            loadDetailIntoResultAndRun { showUpscalerDialog = true }
                         },
                     )
                 }
@@ -3589,9 +3598,7 @@ fun ModelRunScreen(
                         icon = Icons.Default.AutoAwesome,
                         contentDescription = "ultrafix image",
                         onClick = {
-                            if (loadDetailIntoResult()) {
-                                showUltrafixConfirmDialog = true
-                            }
+                            loadDetailIntoResultAndRun { showUltrafixConfirmDialog = true }
                         },
                     )
                 }
@@ -3599,12 +3606,12 @@ fun ModelRunScreen(
                     icon = Icons.Default.Save,
                     contentDescription = "Save to gallery",
                     onClick = {
-                        val bitmapToSave = historyBitmap
-                        if (bitmapToSave != null) {
+                        val item = detailItem
+                        if (item != null) {
                             scope.launch {
-                                saveImage(
+                                saveImageFromFile(
                                     context = context,
-                                    bitmap = bitmapToSave,
+                                    sourceFile = item.imageFile,
                                     onSuccess = {
                                         Toast.makeText(
                                             context,
@@ -3623,6 +3630,11 @@ fun ModelRunScreen(
                             }
                         }
                     },
+                )
+                OverlayIconButton(
+                    icon = Icons.Default.Delete,
+                    contentDescription = "Delete image",
+                    onClick = { showDeleteHistoryDialog = true },
                 )
             },
         )

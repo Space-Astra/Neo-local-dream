@@ -218,21 +218,12 @@ class GenerationPreferences(private val context: Context) {
     }
 
     suspend fun clearPreferencesForModel(modelId: String) {
+        val prefix = "${modelId}_"
         context.dataStore.edit { preferences ->
-            preferences.remove(getPromptKey(modelId))
-            preferences.remove(getNegativePromptKey(modelId))
-            preferences.remove(getStepsKey(modelId))
-            preferences.remove(getCfgKey(modelId))
-            preferences.remove(getSeedKey(modelId))
-            preferences.remove(getWidthKey(modelId))
-            preferences.remove(getHeightKey(modelId))
-            preferences.remove(getDenoiseStrengthKey(modelId))
-            preferences.remove(getUseOpenCLKey(modelId))
-            preferences.remove(getBatchCountsKey(modelId))
-            preferences.remove(getSchedulerKey(modelId))
-            preferences.remove(getAspectRatioKey(modelId))
-            preferences.remove(getUltrafixStepsKey(modelId))
-            preferences.remove(getUltrafixDenoiseStepsKey(modelId))
+            val keysToRemove = preferences.asMap().keys.filter { it.name.startsWith(prefix) }
+            for (key in keysToRemove) {
+                preferences.remove(key)
+            }
         }
     }
 }

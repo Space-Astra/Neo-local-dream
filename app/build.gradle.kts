@@ -30,12 +30,12 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "io.github.xororz.localdream"
+        applicationId = "io.github.spaceastra.neolocaldream"
         minSdk = 28
 //        minSdk = 31
         targetSdk = 37
-        versionCode = 74
-        versionName = "3.0.0-alpha.8"
+        versionCode = 75
+        versionName = "3.1.0-alpha.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -47,9 +47,11 @@ android {
         }
     }
 
+    val releaseStoreFile = file(project.findProperty("RELEASE_STORE_FILE") as String? ?: "keystore.jks")
+
     signingConfigs {
         create("release") {
-            storeFile = file(project.findProperty("RELEASE_STORE_FILE") as String? ?: "keystore.jks")
+            storeFile = releaseStoreFile
             storePassword = project.findProperty("RELEASE_STORE_PASSWORD") as String?
             keyAlias = project.findProperty("RELEASE_KEY_ALIAS") as String?
             keyPassword = project.findProperty("RELEASE_KEY_PASSWORD") as String?
@@ -75,7 +77,9 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            if (releaseStoreFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
@@ -118,7 +122,7 @@ androidComponents {
         variant.outputs.forEach { output ->
             val versionName = output.versionName.orNull
             if (output is com.android.build.api.variant.impl.VariantOutputImpl) {
-                output.outputFileName.set("LocalDream_armv8a_$versionName.apk")
+                output.outputFileName.set("NeoLocalDream_armv8a_$versionName.apk")
             }
         }
     }

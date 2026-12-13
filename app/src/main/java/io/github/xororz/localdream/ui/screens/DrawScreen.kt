@@ -67,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,14 +93,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import io.github.xororz.localdream.R
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -118,23 +122,31 @@ data class StrokePath(
 private fun StrokePath.matchesBrush(color: Color, width: Float, alpha: Float, blur: Float, shader: BitmapShader?): Boolean = !isEraser && this.color == color && strokeWidth == width && this.alpha == alpha &&
     blurRadius == blur && cloneShader == shader
 
+private val eraserXfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+
 private fun drawStrokePaths(canvas: Canvas, paths: List<StrokePath>) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
         strokeCap = Paint.Cap.ROUND
     }
+    var lastBlurRadius = 0f
+    var cachedBlurFilter: BlurMaskFilter? = null
     paths.forEach { stroke ->
         paint.strokeWidth = stroke.strokeWidth
         paint.maskFilter = if (stroke.blurRadius > 0f) {
-            BlurMaskFilter(stroke.blurRadius, BlurMaskFilter.Blur.NORMAL)
+            if (stroke.blurRadius != lastBlurRadius || cachedBlurFilter == null) {
+                lastBlurRadius = stroke.blurRadius
+                cachedBlurFilter = BlurMaskFilter(stroke.blurRadius, BlurMaskFilter.Blur.NORMAL)
+            }
+            cachedBlurFilter
         } else {
             null
         }
         paint.color = stroke.color.toArgb()
         paint.alpha = (stroke.alpha * 255).toInt()
         paint.shader = if (stroke.isEraser) null else stroke.cloneShader
-        paint.xfermode = if (stroke.isEraser) PorterDuffXfermode(PorterDuff.Mode.DST_OUT) else null
+        paint.xfermode = if (stroke.isEraser) eraserXfermode else null
         canvas.drawPath(stroke.path.asAndroidPath(), paint)
     }
 }
@@ -178,8 +190,33 @@ fun DrawScreen(
 
     val paths = remember { mutableStateListOf<StrokePath>() }
     var currentPath by remember { mutableStateOf<Path?>(null) }
-    var pathUpdateTrigger by remember { mutableStateOf(0) }
+    var pathUpdateTrigger by remember { mutableIntStateOf(0) }
+    var committedVersion by remember { mutableIntStateOf(0) }
     var imageCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    // Debounce preference persistence off the main thread while sliders or eyedropper drag.
+    LaunchedEffect(
+        brushColor,
+        brushSize,
+        brushAlpha,
+        brushBlur,
+        eraserSize,
+        eraserAlpha,
+        eraserBlur,
+    ) {
+        delay(250)
+        withContext(Dispatchers.IO) {
+            prefs.edit {
+                putInt("brush_color", brushColor.toArgb())
+                putFloat("brush_size", brushSize)
+                putFloat("brush_alpha", brushAlpha)
+                putFloat("brush_blur", brushBlur)
+                putFloat("eraser_size", eraserSize)
+                putFloat("eraser_alpha", eraserAlpha)
+                putFloat("eraser_blur", eraserBlur)
+            }
+        }
+    }
 
     var isEraserMode by remember { mutableStateOf(false) }
     var isPickerMode by remember { mutableStateOf(false) }
@@ -204,11 +241,33 @@ fun DrawScreen(
 
     var showClearDialog by remember { mutableStateOf(false) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
+    val originalImageBitmap = remember(originalBitmap) { originalBitmap.asImageBitmap() }
+    val committedBitmap = remember(viewportSize) {
+        if (viewportSize.width > 0 && viewportSize.height > 0) {
+            createBitmap(viewportSize.width, viewportSize.height)
+        } else {
+            null
+        }
+    }
+    val committedImageBitmap = remember(committedBitmap) { committedBitmap?.asImageBitmap() }
     val previewBitmap = remember(viewportSize) {
         if (viewportSize.width > 0 && viewportSize.height > 0) {
             createBitmap(viewportSize.width, viewportSize.height)
         } else {
             null
+        }
+    }
+    val previewImageBitmap = remember(previewBitmap) { previewBitmap?.asImageBitmap() }
+    val previewCanvas = remember(previewBitmap) { previewBitmap?.let { Canvas(it) } }
+    val committedCopyPaint = remember {
+        Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
+    }
+
+    LaunchedEffect(committedVersion, viewportSize, paths.size) {
+        committedBitmap?.let { layer ->
+            layer.eraseColor(android.graphics.Color.TRANSPARENT)
+            drawStrokePaths(Canvas(layer), paths)
+            pathUpdateTrigger++
         }
     }
 
@@ -286,10 +345,8 @@ fun DrawScreen(
                         onSizeChange = { value ->
                             if (isEraserMode) {
                                 eraserSize = value
-                                prefs.edit { putFloat("eraser_size", value) }
                             } else {
                                 brushSize = value
-                                prefs.edit { putFloat("brush_size", value) }
                             }
                             isAdjustingBrush = true
                         },
@@ -297,10 +354,8 @@ fun DrawScreen(
                         onAlphaChange = { value ->
                             if (isEraserMode) {
                                 eraserAlpha = value
-                                prefs.edit { putFloat("eraser_alpha", value) }
                             } else {
                                 brushAlpha = value
-                                prefs.edit { putFloat("brush_alpha", value) }
                             }
                             isAdjustingBrush = true
                         },
@@ -308,10 +363,8 @@ fun DrawScreen(
                         onBlurChange = { value ->
                             if (isEraserMode) {
                                 eraserBlur = value
-                                prefs.edit { putFloat("eraser_blur", value) }
                             } else {
                                 brushBlur = value
-                                prefs.edit { putFloat("brush_blur", value) }
                             }
                             isAdjustingBrush = true
                         },
@@ -344,7 +397,12 @@ fun DrawScreen(
                         },
                         isTouchpadMode = isTouchpadMode,
                         onTouchpadModeChange = { isTouchpadMode = it },
-                        onUndo = { if (paths.isNotEmpty()) paths.removeAt(paths.lastIndex) },
+                        onUndo = {
+                            if (paths.isNotEmpty()) {
+                                paths.removeAt(paths.lastIndex)
+                                committedVersion++
+                            }
+                        },
                         onClearAll = {
                             showClearDialog = true
                         },
@@ -434,12 +492,12 @@ fun DrawScreen(
                         }
                     }
                     .testTag("drawing_canvas")
-                    .graphicsLayer(
-                        scaleX = zoomScale,
-                        scaleY = zoomScale,
-                        translationX = zoomOffset.x,
-                        translationY = zoomOffset.y,
-                    )
+                    .graphicsLayer {
+                        scaleX = zoomScale
+                        scaleY = zoomScale
+                        translationX = zoomOffset.x
+                        translationY = zoomOffset.y
+                    }
                     .pointerInput(isZoomMode, isPickerMode, isTouchpadMode, cloneMode, isSaving) {
                         if (isSaving) return@pointerInput
                         if (isZoomMode) {
@@ -516,7 +574,6 @@ fun DrawScreen(
                                             val pickedColor =
                                                 Color(android.graphics.Color.argb(avgAlpha, avgRed, avgGreen, avgBlue))
                                             brushColor = pickedColor
-                                            prefs.edit { putInt("brush_color", pickedColor.toArgb()) }
                                         }
                                     } else if (!isMultiTouch && cloneMode != CloneMode.SELECTING) {
                                         val currentPoint = if (isTouchpadMode) previewOffset else pointerChange.position
@@ -554,6 +611,7 @@ fun DrawScreen(
                                             )
                                             forceNewLayerNextDraw = false
                                         }
+                                        committedVersion++
                                     }
                                 }
                                 currentPath = null
@@ -563,7 +621,7 @@ fun DrawScreen(
                     },
             ) {
                 Image(
-                    bitmap = originalBitmap.asImageBitmap(),
+                    bitmap = originalImageBitmap,
                     contentDescription = stringResource(R.string.draw_original_background),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
@@ -572,29 +630,29 @@ fun DrawScreen(
                     modifier = Modifier.fillMaxSize(),
                     onDraw = {
                         pathUpdateTrigger
-                        // BlurMaskFilter is not supported by the hardware canvas.
-                        // Render preview strokes in software, as the saved bitmap is rendered.
-                        previewBitmap?.let { layer ->
-                            layer.eraseColor(android.graphics.Color.TRANSPARENT)
-                            val canvas = Canvas(layer)
-                            drawStrokePaths(canvas, paths)
-                            currentPath?.let { path ->
-                                drawStrokePaths(
-                                    canvas,
-                                    listOf(
-                                        StrokePath(
-                                            path = path,
-                                            color = brushColor,
-                                            strokeWidth = currentSize,
-                                            alpha = currentAlpha,
-                                            isEraser = isEraserMode,
-                                            blurRadius = currentBlur,
-                                            cloneShader = if (cloneMode == CloneMode.DRAWING) activeCloneShader else null,
-                                        ),
+                        val committed = committedBitmap
+                        val activePath = currentPath
+                        if (activePath == null) {
+                            committedImageBitmap?.let { drawImage(it) }
+                        } else if (committed != null && previewCanvas != null && previewImageBitmap != null) {
+                            // Copy committed layer once and draw only the active stroke on top,
+                            // avoiding O(N) full-history software redraws on every pointer move.
+                            previewCanvas.drawBitmap(committed, 0f, 0f, committedCopyPaint)
+                            drawStrokePaths(
+                                previewCanvas,
+                                listOf(
+                                    StrokePath(
+                                        path = activePath,
+                                        color = brushColor,
+                                        strokeWidth = currentSize,
+                                        alpha = currentAlpha,
+                                        isEraser = isEraserMode,
+                                        blurRadius = currentBlur,
+                                        cloneShader = if (cloneMode == CloneMode.DRAWING) activeCloneShader else null,
                                     ),
-                                )
-                            }
-                            drawImage(layer.asImageBitmap())
+                                ),
+                            )
+                            drawImage(previewImageBitmap)
                         }
                     },
                 )
@@ -620,10 +678,12 @@ fun DrawScreen(
                     Box(
                         modifier = Modifier
                             .size(brushSizeInDp)
-                            .offset(
-                                x = with(density) { (previewOffset.x - currentSize / 2f).toDp() },
-                                y = with(density) { (previewOffset.y - currentSize / 2f).toDp() },
-                            )
+                            .offset {
+                                IntOffset(
+                                    (previewOffset.x - currentSize / 2f).roundToInt(),
+                                    (previewOffset.y - currentSize / 2f).roundToInt(),
+                                )
+                            }
                             .testTag("brush_indicator")
                             .border(
                                 width = if (isSelecting) 2.5.dp else 1.5.dp,

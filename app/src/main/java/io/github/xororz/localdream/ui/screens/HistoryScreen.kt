@@ -1,7 +1,6 @@
 package io.github.xororz.localdream.ui.screens
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +25,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -50,7 +48,7 @@ import io.github.xororz.localdream.ui.components.GenerationParamsDialog
 import io.github.xororz.localdream.ui.components.OverlayIconButton
 import io.github.xororz.localdream.ui.components.ShareParamsFlow
 import io.github.xororz.localdream.ui.components.ZoomableImageOverlay
-import io.github.xororz.localdream.utils.saveImage
+import io.github.xororz.localdream.utils.decodeSampledBitmapForDisplay
 import io.github.xororz.localdream.utils.saveImageFromFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,7 +91,7 @@ fun HistoryScreen(navController: NavController) {
     var showFilterSheet by remember { mutableStateOf(false) }
 
     var isSelectionMode by remember { mutableStateOf(false) }
-    val selectedIds = remember { mutableStateListOf<Long>() }
+    var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showBatchSaveDialog by remember { mutableStateOf(false) }
     var showBatchDeleteDialog by remember { mutableStateOf(false) }
     var isBatchSaving by remember { mutableStateOf(false) }
@@ -122,7 +120,7 @@ fun HistoryScreen(navController: NavController) {
                     }
                 },
                 actions = {
-                    val advanced = historyFilter.hasAdvancedFilters()
+                    val advanced = historyFilter.hasAdvancedFilters(includeModelIds = true)
                     IconButton(onClick = { showFilterSheet = true }) {
                         Icon(
                             imageVector = Icons.Default.FilterList,
@@ -150,19 +148,20 @@ fun HistoryScreen(navController: NavController) {
                 pagedItems = pagedItems,
                 totalCount = totalCount,
                 isSelectionMode = isSelectionMode,
-                selectedIds = selectedIds.toSet(),
+                selectedIds = selectedIds,
                 isBatchSaving = isBatchSaving,
                 onFilterChange = { historyFilter = it },
                 onShowFilterSheet = { showFilterSheet = true },
                 onItemClick = { item ->
                     if (isSelectionMode) {
-                        if (item.id in selectedIds) {
-                            selectedIds.remove(item.id)
-                            if (selectedIds.isEmpty()) {
-                                isSelectionMode = false
-                            }
+                        val next = if (item.id in selectedIds) {
+                            selectedIds - item.id
                         } else {
-                            selectedIds.add(item.id)
+                            selectedIds + item.id
+                        }
+                        selectedIds = next
+                        if (next.isEmpty()) {
+                            isSelectionMode = false
                         }
                     } else {
                         previewItem = item
@@ -171,25 +170,22 @@ fun HistoryScreen(navController: NavController) {
                 onItemLongClick = { item ->
                     if (!isSelectionMode) {
                         isSelectionMode = true
-                        selectedIds.clear()
-                        selectedIds.add(item.id)
+                        selectedIds = setOf(item.id)
                     }
                 },
                 onExitSelection = {
                     isSelectionMode = false
-                    selectedIds.clear()
+                    selectedIds = emptySet()
                 },
                 onToggleSelectAll = {
                     // Select-all spans every match, not just loaded pages, so it
                     // queries the full id set rather than reading the grid.
                     if (totalCount > 0 && selectedIds.size >= totalCount) {
-                        selectedIds.clear()
+                        selectedIds = emptySet()
                         isSelectionMode = false
                     } else {
                         scope.launch {
-                            val allIds = historyManager.queryIds(historyFilter)
-                            selectedIds.clear()
-                            selectedIds.addAll(allIds)
+                            selectedIds = historyManager.queryIds(historyFilter).toSet()
                         }
                     }
                 },
@@ -210,6 +206,7 @@ fun HistoryScreen(navController: NavController) {
                 showFilterSheet = false
             },
             onDismiss = { showFilterSheet = false },
+            preserveModelIdsOnReset = false,
         )
     }
 
@@ -217,7 +214,7 @@ fun HistoryScreen(navController: NavController) {
         val imagePath = item.imageFile.absolutePath
         val previewBitmap by produceState<Bitmap?>(null, imagePath) {
             value = withContext(Dispatchers.IO) {
-                BitmapFactory.decodeFile(imagePath)
+                decodeSampledBitmapForDisplay(imagePath)
             }
         }
         ZoomableImageOverlay(
@@ -249,28 +246,25 @@ fun HistoryScreen(navController: NavController) {
                     icon = Icons.Default.Save,
                     contentDescription = "Save to gallery",
                     onClick = {
-                        val bitmapToSave = previewBitmap
-                        if (bitmapToSave != null) {
-                            scope.launch {
-                                saveImage(
-                                    context = context,
-                                    bitmap = bitmapToSave,
-                                    onSuccess = {
-                                        Toast.makeText(
-                                            context,
-                                            msgImageSaved,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    },
-                                    onError = { errorMsg ->
-                                        Toast.makeText(
-                                            context,
-                                            errorMsg,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    },
-                                )
-                            }
+                        scope.launch {
+                            saveImageFromFile(
+                                context = context,
+                                sourceFile = item.imageFile,
+                                onSuccess = {
+                                    Toast.makeText(
+                                        context,
+                                        msgImageSaved,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                },
+                                onError = { errorMsg ->
+                                    Toast.makeText(
+                                        context,
+                                        errorMsg,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                },
+                            )
                         }
                     },
                 )
@@ -392,7 +386,7 @@ fun HistoryScreen(navController: NavController) {
                             }
                             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                             isBatchSaving = false
-                            selectedIds.clear()
+                            selectedIds = emptySet()
                             isSelectionMode = false
                         }
                     }
@@ -423,7 +417,7 @@ fun HistoryScreen(navController: NavController) {
                     val itemsToDelete = historyManager.getItems(ids)
                     val successCount = historyManager.deleteHistoryItems(itemsToDelete)
                     val failCount = ids.size - successCount
-                    selectedIds.clear()
+                    selectedIds = emptySet()
                     isSelectionMode = false
 
                     val message = if (failCount == 0) {

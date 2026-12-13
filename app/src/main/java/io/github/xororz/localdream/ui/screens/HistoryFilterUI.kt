@@ -151,7 +151,8 @@ fun HistoryFilterBar(
     }
 }
 
-internal fun HistoryFilter.hasAdvancedFilters(): Boolean = modes != null ||
+internal fun HistoryFilter.hasAdvancedFilters(includeModelIds: Boolean = false): Boolean = (includeModelIds && modelIds != null) ||
+    modes != null ||
     from != null ||
     to != null ||
     sizes != null ||
@@ -170,6 +171,7 @@ fun HistoryFilterSheet(
     knownSizes: List<String>,
     onApply: (HistoryFilter) -> Unit,
     onDismiss: () -> Unit,
+    preserveModelIdsOnReset: Boolean = true,
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -389,8 +391,13 @@ fun HistoryFilterSheet(
             ) {
                 OutlinedButton(
                     onClick = {
-                        // Reset preserves modelIds: the top-level chips own that field.
-                        draft = HistoryFilter(modelIds = draft.modelIds)
+                        // In model-run history, top-level chips own modelIds;
+                        // in global history, reset clears modelIds too.
+                        draft = if (preserveModelIdsOnReset) {
+                            HistoryFilter(modelIds = draft.modelIds)
+                        } else {
+                            HistoryFilter()
+                        }
                     },
                     modifier = Modifier.weight(1f),
                 ) {

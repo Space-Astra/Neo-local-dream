@@ -520,15 +520,22 @@ private fun SuggestionRow(suggestion: TagSuggestion, highlightQuery: String?, on
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            val primaryColor = MaterialTheme.colorScheme.primary
+            val primaryHighlighted = remember(displayPrimary, highlightQuery, primaryColor) {
+                highlightMatches(displayPrimary, highlightQuery, primaryColor)
+            }
             Text(
-                text = highlightMatches(displayPrimary, highlightQuery, MaterialTheme.colorScheme.primary),
+                text = primaryHighlighted,
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             suggestion.secondaryText?.takeIf { it.isNotBlank() }?.let { secondary ->
+                val secondaryHighlighted = remember(secondary, highlightQuery, primaryColor) {
+                    highlightMatches(secondary, highlightQuery, primaryColor)
+                }
                 Text(
-                    text = highlightMatches(secondary, highlightQuery, MaterialTheme.colorScheme.primary),
+                    text = secondaryHighlighted,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

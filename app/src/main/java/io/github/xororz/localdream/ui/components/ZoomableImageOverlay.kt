@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.FilledTonalIconButton
@@ -121,26 +123,28 @@ fun ZoomableImageOverlay(
             },
     ) {
         if (bitmap != null) {
+            val imageBitmap = remember(bitmap) { bitmap.asImageBitmap() }
             Image(
-                bitmap = bitmap.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = "preview image",
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f, matchHeightConstraintsFirst = true)
                     .align(Alignment.Center)
-                    .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        translationX = offsetX,
-                        translationY = offsetY,
-                    ),
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offsetX
+                        translationY = offsetY
+                    },
             )
         }
 
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 60.dp, end = 16.dp),
+                .statusBarsPadding()
+                .padding(top = 12.dp, end = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             content = topEndContent,
         )
@@ -148,6 +152,7 @@ fun ZoomableImageOverlay(
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
                 .padding(end = 16.dp, bottom = 16.dp),
         ) {
             OverlayIconButton(
@@ -168,6 +173,7 @@ fun ZoomableImageOverlay(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .padding(bottom = 16.dp)
                     .background(
                         color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f),
