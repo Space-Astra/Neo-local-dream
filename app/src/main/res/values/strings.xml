@@ -628,4 +628,15 @@
     <string name="assets_cache_clear_action">Clean</string>
     <string name="assets_cache_cleared_bytes">Freed %1$s</string>
     <string name="assets_lora_pick_from_library">Pick from LoRA Library</string>
+
+    <!-- Phase 2: Declarative Model Catalog -->
+    <string name="catalog_remote_title">Remote Model Catalog</string>
+    <string name="catalog_remote_hint">Subscribe to an HTTPS JSON catalog to receive new validated model definitions without updating the app.</string>
+    <string name="catalog_remote_url_label">Catalog JSON URL (HTTPS)</string>
+    <string name="catalog_remote_status">Remote catalog active: %1$d models (updated %2$s)</string>
+    <string name="catalog_sync_action">Sync Catalog</string>
+    <string name="catalog_clear_action">Reset Built-in</string>
+    <string name="catalog_sync_success">Model catalog updated</string>
+    <string name="catalog_sync_failed">Catalog sync failed: %1$s</string>
+    <string name="catalog_remote_cleared">Reverted to built-in model catalog</string>
 </resources>

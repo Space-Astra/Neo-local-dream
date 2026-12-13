@@ -32,6 +32,8 @@ class GenerationPreferences(private val context: Context) {
 
     private val BASE_URL_KEY = stringPreferencesKey("base_url")
     private val SELECTED_SOURCE_KEY = stringPreferencesKey("selected_source")
+    private val REMOTE_CATALOG_URL_KEY = stringPreferencesKey("remote_catalog_url")
+    private val HF_ACCESS_TOKEN_KEY = stringPreferencesKey("hf_access_token")
     private val SHARE_USE_BASE64_KEY = booleanPreferencesKey("share_use_base64")
     private val SHARE_CLEAR_CLIPBOARD_KEY =
         booleanPreferencesKey("share_clear_clipboard_on_import")
@@ -115,6 +117,79 @@ class GenerationPreferences(private val context: Context) {
     suspend fun getSelectedSource(): String = context.dataStore.data
         .map { preferences ->
             preferences[SELECTED_SOURCE_KEY] ?: "huggingface"
+        }.first()
+
+    suspend fun saveRemoteCatalogUrl(url: String) {
+        context.dataStore.edit { preferences ->
+            val trimmed = url.trim()
+            if (trimmed.isEmpty()) {
+                preferences.remove(REMOTE_CATALOG_URL_KEY)
+            } else {
+                preferences[REMOTE_CATALOG_URL_KEY] = trimmed
+            }
+        }
+    }
+
+    suspend fun getRemoteCatalogUrl(): String = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[REMOTE_CATALOG_URL_KEY].orEmpty()
+        }.first()
+
+    suspend fun saveHfAccessToken(token: String) {
+        context.dataStore.edit { preferences ->
+            val trimmed = token.trim()
+            if (trimmed.isEmpty()) {
+                preferences.remove(HF_ACCESS_TOKEN_KEY)
+            } else {
+                preferences[HF_ACCESS_TOKEN_KEY] = trimmed
+            }
+        }
+    }
+
+    suspend fun getHfAccessToken(): String = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[HF_ACCESS_TOKEN_KEY].orEmpty()
+        }.first()
+
+    private fun getModelVariantKey(modelId: String) = stringPreferencesKey("${modelId}_catalog_variant")
+
+    suspend fun saveModelVariantOverride(modelId: String, variantKey: String?) {
+        context.dataStore.edit { preferences ->
+            val key = getModelVariantKey(modelId)
+            if (variantKey.isNullOrBlank()) {
+                preferences.remove(key)
+            } else {
+                preferences[key] = variantKey
+            }
+        }
+    }
+
+    suspend fun getModelVariantOverride(modelId: String): String? = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[getModelVariantKey(modelId)]
+        }.first()
+
+    suspend fun getAllModelVariantOverrides(): Map<String, String> = context.dataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences.asMap().entries.mapNotNull { (key, value) ->
+                if (key.name.endsWith("_catalog_variant") && value is String && value.isNotBlank()) {
+                    key.name.removeSuffix("_catalog_variant") to value
+                } else {
+                    null
+                }
+            }.toMap()
         }.first()
 
     suspend fun saveAllFields(

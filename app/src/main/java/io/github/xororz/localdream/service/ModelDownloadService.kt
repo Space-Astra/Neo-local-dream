@@ -71,6 +71,10 @@ class ModelDownloadService : Service() {
         // marker file to create once they all arrived.
         const val EXTRA_FILE_NAMES = "file_names"
         const val EXTRA_MARKER_FILE = "marker_file"
+        const val EXTRA_SHARED_KEYS = "shared_keys"
+        const val EXTRA_FILE_SHA256S = "file_sha256s"
+        const val EXTRA_EXPECTED_SHA256 = "expected_sha256"
+        const val EXTRA_TARGET_FILE_NAME = "target_file_name"
     }
 
     sealed class DownloadState {
@@ -102,6 +106,7 @@ class ModelDownloadService : Service() {
                 val modelType = intent.getStringExtra(EXTRA_MODEL_TYPE) ?: TYPE_SD
                 val fileNames = intent.getStringArrayListExtra(EXTRA_FILE_NAMES)
                 val markerFile = intent.getStringExtra(EXTRA_MARKER_FILE)
+                val targetFileName = intent.getStringExtra(EXTRA_TARGET_FILE_NAME)
 
                 startForeground(NOTIFICATION_ID, createNotification(modelName, 0f))
                 startDownload(
@@ -112,6 +117,7 @@ class ModelDownloadService : Service() {
                     modelType = modelType,
                     fileNames = fileNames.orEmpty(),
                     markerFile = markerFile,
+                    targetFileName = targetFileName,
                 )
             }
 
@@ -130,6 +136,7 @@ class ModelDownloadService : Service() {
         modelType: String,
         fileNames: List<String> = emptyList(),
         markerFile: String? = null,
+        targetFileName: String? = null,
     ) {
         downloadJob?.cancel()
         downloadJob = serviceScope.launch {
@@ -192,7 +199,12 @@ class ModelDownloadService : Service() {
                         val upscalerDir = File(getModelsDir(), modelId).apply {
                             if (!exists()) mkdirs()
                         }
-                        val targetFile = File(upscalerDir, Model.UPSCALER_FILE_NAME)
+                        val resolvedFileName = if (targetFileName == Model.UPSCALER_MNN_FILE_NAME) {
+                            Model.UPSCALER_MNN_FILE_NAME
+                        } else {
+                            Model.UPSCALER_FILE_NAME
+                        }
+                        val targetFile = File(upscalerDir, resolvedFileName)
 
                         if (targetFile.exists()) {
                             targetFile.delete()

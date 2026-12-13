@@ -617,4 +617,15 @@
     <string name="assets_cache_clear_action">清理</string>
     <string name="assets_cache_cleared_bytes">已释放 %1$s</string>
     <string name="assets_lora_pick_from_library">从 LoRA 资产库选取</string>
+
+    <!-- Phase 2: Declarative Model Catalog -->
+    <string name="catalog_remote_title">远程模型清单订阅</string>
+    <string name="catalog_remote_hint">订阅 HTTPS JSON 模型清单，无需更新应用即可获取经安全校验的新模型配置。</string>
+    <string name="catalog_remote_url_label">清单 JSON 链接（HTTPS）</string>
+    <string name="catalog_remote_status">已启用远程清单：%1$d 个模型（更新于 %2$s）</string>
+    <string name="catalog_sync_action">同步清单</string>
+    <string name="catalog_clear_action">恢复内置</string>
+    <string name="catalog_sync_success">模型清单已更新</string>
+    <string name="catalog_sync_failed">清单同步失败：%1$s</string>
+    <string name="catalog_remote_cleared">已恢复使用内置模型清单</string>
 </resources>

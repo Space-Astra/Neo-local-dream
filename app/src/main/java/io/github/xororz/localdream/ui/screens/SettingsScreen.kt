@@ -98,6 +98,7 @@ import io.github.xororz.localdream.data.RemoteRepository
 import io.github.xororz.localdream.data.TagAutocompleteRepository
 import io.github.xororz.localdream.data.UpscalerRepository
 import io.github.xororz.localdream.data.assets.AssetInventoryRepository
+import io.github.xororz.localdream.data.catalog.ModelCatalogRepository
 import io.github.xororz.localdream.navigation.Screen
 import io.github.xororz.localdream.ui.theme.LocalThemeController
 import io.github.xororz.localdream.ui.theme.ThemePreset
@@ -130,10 +131,14 @@ fun SettingsScreen(
     val remoteRepository = remember { RemoteRepository.getInstance(context) }
     val tagRepository = remember { TagAutocompleteRepository.getInstance(context) }
     val inventoryRepository = remember { AssetInventoryRepository.getInstance(context) }
+    val catalogRepository = remember { ModelCatalogRepository.getInstance(context) }
 
     var selectedSource by remember { mutableStateOf("huggingface") }
     var currentBaseUrl by remember { mutableStateOf("https://huggingface.co/") }
     var tempBaseUrl by remember { mutableStateOf("https://huggingface.co/") }
+    var remoteCatalogUrlInput by remember { mutableStateOf("") }
+    var catalogSyncing by remember { mutableStateOf(false) }
+    val catalogSyncStatus by catalogRepository.syncStatus.collectAsState()
 
     var useImg2img by remember { mutableStateOf(true) }
     var showProcess by remember { mutableStateOf(false) }
@@ -157,12 +162,17 @@ fun SettingsScreen(
     val msgTagImportFailed = stringResource(R.string.tag_import_failed)
     val msgCleanTempNone = stringResource(R.string.clean_temp_none)
     val msgCleanTempDone = stringResource(R.string.clean_temp_done)
+    val msgCatalogSyncSuccess = stringResource(R.string.catalog_sync_success)
+    val msgCatalogSyncFailed = stringResource(R.string.catalog_sync_failed)
+    val msgCatalogCleared = stringResource(R.string.catalog_remote_cleared)
 
     LaunchedEffect(Unit) {
         upscalerRepository.ensureLoaded()
+        catalogRepository.getCatalog()
         selectedSource = generationPreferences.getSelectedSource()
         currentBaseUrl = generationPreferences.getBaseUrl()
         tempBaseUrl = currentBaseUrl
+        remoteCatalogUrlInput = generationPreferences.getRemoteCatalogUrl()
         val loaded = withContext(Dispatchers.IO) {
             val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
             AppSettingsSnapshot(
@@ -408,6 +418,104 @@ fun SettingsScreen(
                                         }
                                     },
                                 )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "remote_catalog_section") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionHeader(
+                            icon = Icons.Default.CloudDownload,
+                            title = stringResource(R.string.catalog_remote_title),
+                        )
+                        Text(
+                            text = stringResource(R.string.catalog_remote_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = remoteCatalogUrlInput,
+                            onValueChange = { remoteCatalogUrlInput = it },
+                            label = { Text(stringResource(R.string.catalog_remote_url_label)) },
+                            placeholder = { Text("https://example.com/model_catalog.json") },
+                            singleLine = true,
+                            enabled = !catalogSyncing,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (catalogSyncStatus.hasRemoteCache) {
+                            Text(
+                                text = stringResource(
+                                    R.string.catalog_remote_status,
+                                    catalogSyncStatus.remoteModelCount,
+                                    catalogSyncStatus.remoteUpdatedAt ?: "-",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        if (!catalogSyncStatus.lastError.isNullOrBlank()) {
+                            Text(
+                                text = catalogSyncStatus.lastError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    catalogSyncing = true
+                                    scope.launch {
+                                        val res = catalogRepository.refreshRemoteCatalog(remoteCatalogUrlInput)
+                                        catalogSyncing = false
+                                        res.onSuccess {
+                                            modelRepository.refreshAllModels()
+                                            upscalerRepository.refreshAll()
+                                            inventoryRepository.refresh()
+                                            Toast.makeText(
+                                                context,
+                                                msgCatalogSyncSuccess,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }.onFailure { err ->
+                                            Toast.makeText(
+                                                context,
+                                                msgCatalogSyncFailed.format(err.message ?: ""),
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
+                                },
+                                enabled = !catalogSyncing && remoteCatalogUrlInput.isNotBlank(),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.catalog_sync_action))
+                            }
+                            if (catalogSyncStatus.hasRemoteCache || remoteCatalogUrlInput.isNotBlank()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        catalogSyncing = true
+                                        scope.launch {
+                                            catalogRepository.clearRemoteCatalog()
+                                            remoteCatalogUrlInput = ""
+                                            catalogSyncing = false
+                                            modelRepository.refreshAllModels()
+                                            upscalerRepository.refreshAll()
+                                            inventoryRepository.refresh()
+                                            Toast.makeText(
+                                                context,
+                                                msgCatalogCleared,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    },
+                                    enabled = !catalogSyncing,
+                                ) {
+                                    Text(stringResource(R.string.catalog_clear_action))
+                                }
                             }
                         }
                     }

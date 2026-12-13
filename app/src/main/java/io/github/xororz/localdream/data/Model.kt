@@ -12,6 +12,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.xororz.localdream.R
+import io.github.xororz.localdream.data.catalog.CatalogComponent
+import io.github.xororz.localdream.data.catalog.CatalogModelEntry
+import io.github.xororz.localdream.data.catalog.CatalogUpscalerEntry
+import io.github.xororz.localdream.data.catalog.CatalogVariant
+import io.github.xororz.localdream.data.catalog.ModelCatalogParser
+import io.github.xororz.localdream.data.catalog.ModelCatalogRepository
+import io.github.xororz.localdream.data.catalog.SocGate
 import io.github.xororz.localdream.service.ModelDownloadService
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
@@ -135,6 +142,11 @@ data class Model(
     // their parts are pulled straight from the repositories that publish them
     // instead of being rehosted.
     val packageFiles: List<String> = emptyList(),
+    val packageComponents: List<CatalogComponent> = emptyList(),
+    val availableVariants: Map<String, CatalogVariant> = emptyMap(),
+    val selectedVariantKey: String = CatalogModelEntry.VARIANT_DEFAULT,
+    val fileSha256: String? = null,
+    val isFromRemoteCatalog: Boolean = false,
 ) {
     val isDit: Boolean get() = ditKind.isNotEmpty()
 
@@ -164,15 +176,23 @@ data class Model(
             else -> "sd15npu"
         }
 
-    fun startDownload(context: Context) {
+    fun startDownload(context: Context, variantOverrideKey: String? = null) {
+        val activeVariant = if (!variantOverrideKey.isNullOrBlank()) {
+            availableVariants[variantOverrideKey]
+        } else {
+            null
+        }
+        val effectiveComponents = activeVariant?.files ?: packageComponents
+        val effectivePackageFiles = activeVariant?.files?.map { it.toLegacyPackagePair() } ?: packageFiles
+
         // A multi-file package carries its sources in packageFiles instead.
-        if (isCustom || (fileUri.isEmpty() && packageFiles.isEmpty())) return
+        if (isCustom || (fileUri.isEmpty() && effectivePackageFiles.isEmpty())) return
 
         val intent = Intent(context, ModelDownloadService::class.java).apply {
             action = ModelDownloadService.ACTION_START_DOWNLOAD
             putExtra(ModelDownloadService.EXTRA_MODEL_ID, id)
             putExtra(ModelDownloadService.EXTRA_MODEL_NAME, name)
-            if (packageFiles.isNotEmpty()) {
+            if (effectivePackageFiles.isNotEmpty()) {
                 putExtra(ModelDownloadService.EXTRA_FILE_URL, baseUrl.removeSuffix("/"))
                 putExtra(
                     ModelDownloadService.EXTRA_MODEL_TYPE,
@@ -180,11 +200,21 @@ data class Model(
                 )
                 putStringArrayListExtra(
                     ModelDownloadService.EXTRA_FILE_NAMES,
-                    ArrayList(packageFiles),
+                    ArrayList(effectivePackageFiles),
                 )
                 // Written only after every file lands, so a partial download
                 // is never picked up as an installed model.
                 putExtra(ModelDownloadService.EXTRA_MARKER_FILE, markerFileName(ditKind))
+                if (effectiveComponents.isNotEmpty()) {
+                    putStringArrayListExtra(
+                        ModelDownloadService.EXTRA_SHARED_KEYS,
+                        ArrayList(effectiveComponents.map { it.sharedKey.orEmpty() }),
+                    )
+                    putStringArrayListExtra(
+                        ModelDownloadService.EXTRA_FILE_SHA256S,
+                        ArrayList(effectiveComponents.map { it.sha256.orEmpty() }),
+                    )
+                }
             } else {
                 putExtra(
                     ModelDownloadService.EXTRA_FILE_URL,
@@ -192,6 +222,9 @@ data class Model(
                 )
                 putExtra(ModelDownloadService.EXTRA_IS_ZIP, fileUri.endsWith(".zip"))
                 putExtra(ModelDownloadService.EXTRA_MODEL_TYPE, ModelDownloadService.TYPE_SD)
+                if (!fileSha256.isNullOrBlank()) {
+                    putExtra(ModelDownloadService.EXTRA_EXPECTED_SHA256, fileSha256)
+                }
             }
         }
 
@@ -266,99 +299,6 @@ data class Model(
     }
 
     companion object {
-        private fun ditFile(defaultFile: String, convRot: String): String = if (DitEngine.usesConvRotWeights()) {
-            "$convRot|${DitEngine.CONVROT_DIT}"
-        } else {
-            defaultFile
-        }
-
-        // Where each part of a DiT package comes from, and the name the
-        // native side expects on disk (see PipelineDit). The weights are
-        // pulled from the repositories that publish them rather than rehosted:
-        // DiTs, text encoders and VAEs are already converted to the formats
-        // stable-diffusion.cpp reads.
-        val ZIMAGE_PACKAGE_FILES = listOf(
-            ditFile(
-                "Kijai/Z-Image_comfy_fp8_scaled/resolve/main/" +
-                    "z-image-turbo_fp8_scaled_e4m3fn_KJ.safetensors|dit.safetensors",
-                "JoaoZaokk/Z-Image-Turbo-W4A4-ConvRot/resolve/main/zimage_turbo_w4a4.safetensors",
-            ),
-            "zhiyuanasad/z_image_turbo_adreno/resolve/main/llm.gguf|llm.gguf",
-            "zhiyuanasad/z_image_turbo_adreno/resolve/main/vae.safetensors|vae.safetensors",
-            "Tongyi-MAI/Z-Image-Turbo/resolve/main/tokenizer/tokenizer.json|tokenizer.json",
-        )
-
-        val KLEIN_PACKAGE_FILES = listOf(
-            ditFile(
-                "black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/" +
-                    "flux-2-klein-4b-fp8.safetensors|dit.safetensors",
-                "toxicdog/FLUX.2-klein-4B-INT4-ConvRot/resolve/main/flux-2-klein-4b-int4_convrot.safetensors",
-            ),
-            "zhiyuanasad/flux2_klein_adreno/resolve/main/llm.gguf|llm.gguf",
-            "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
-            "Qwen/Qwen3-4B/resolve/main/tokenizer.json|tokenizer.json",
-        )
-
-        val KLEIN_9B_PACKAGE_FILES = listOf(
-            ditFile(
-                "leejet/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q4_0.gguf|dit.gguf",
-                "ariaotp/INT4-ConvRot-W4A4-ComfyUI/resolve/main/Flux2-Klein-9B/flux-2-klein-9b-int4_convrot.safetensors",
-            ),
-            "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf|llm.gguf",
-            "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
-            "Qwen/Qwen3-8B/resolve/main/tokenizer.json|tokenizer.json",
-        )
-
-        val FLUX3_PACKAGE_FILES = listOf(
-            ditFile(
-                "unsloth/flux-3-image-klein/resolve/main/variants/fp8r/" +
-                    "model.safetensors|dit.safetensors",
-                "toxicdog/FLUX.3-Image-Klein-INT4-ConvRot-ComfyUI/resolve/main/" +
-                    "diffusion_models/flux3_image_klein_sd_int4_convrot.safetensors",
-            ),
-            "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/" +
-                "Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf|llm.gguf",
-            "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors|vae.safetensors",
-            "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
-        )
-
-        val QWEN_IMAGE_2_1_PACKAGE_FILES = listOf(
-            ditFile(
-                "unsloth/Qwen-Image-2.1-FP8/resolve/main/" +
-                    "Qwen-Image-2.1-FP8.safetensors|dit.safetensors",
-                "poor7/Models/resolve/main/qwen_image_2.1-int4_convrot.safetensors",
-            ),
-            "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/" +
-                "Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf|llm.gguf",
-            "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/" +
-                "mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf|llm_vision.gguf",
-            "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
-            "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/" +
-                "qwen_image_2.1_vae_bf16.safetensors|vae.safetensors",
-        )
-
-        val QWEN_IMAGE_2_1_TURBO_PACKAGE_FILES = listOf(
-            ditFile(
-                "unsloth/Qwen-Image-2.1-Turbo-FP8/resolve/main/" +
-                    "Qwen-Image-2.1-Turbo-FP8.safetensors|dit.safetensors",
-                "toxicdog/Qwen-Image-2.1-Turbo-INT4-ConvRot/resolve/main/" +
-                    "diffusion_models/qwen_image_2.1_turbo_int4_convrot.safetensors",
-            ),
-        ) + QWEN_IMAGE_2_1_PACKAGE_FILES.drop(1)
-
-        val KREA_2_TURBO_PACKAGE_FILES = listOf(
-            ditFile(
-                "gguf-org/krea-2-gguf/resolve/main/krea2_turbo-mxfp4_moe.gguf|dit.gguf",
-                "poor7/Models/resolve/main/krea2_turbo_int4.safetensors",
-            ),
-            "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/" +
-                "Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf|llm.gguf",
-            "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/" +
-                "mmproj-Qwen_Qwen3-VL-4B-Instruct-f16.gguf|llm_vision.gguf",
-            "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json|tokenizer.json",
-            "Osrivers/wan_2.1_vae.safetensors/resolve/main/wan_2.1_vae.safetensors|vae.safetensors",
-        )
-
         fun isDeviceSupported(): Boolean {
             val soc = getDeviceSoc()
             return getChipsetSuffix(soc) != null
@@ -404,10 +344,19 @@ data class Model(
             modelId: String,
             ditKind: String,
             packageFiles: List<String>,
+            availableVariants: Map<String, CatalogVariant> = emptyMap(),
         ): Boolean {
             val modelDir = File(getModelsDir(context), modelId)
             val marker = markerFileName(ditKind)
             if (marker.isEmpty() || !File(modelDir, marker).isFile) return false
+            if (allPackageFilesPresent(modelDir, packageFiles)) return true
+            return availableVariants.values.any { variant ->
+                allPackageFilesPresent(modelDir, variant.files.map { it.toLegacyPackagePair() })
+            }
+        }
+
+        private fun allPackageFilesPresent(modelDir: File, packageFiles: List<String>): Boolean {
+            if (packageFiles.isEmpty()) return false
             return packageFiles.all { entry ->
                 val remote = entry.substringBefore('|')
                 val local = entry.substringAfter('|', remote.substringAfterLast('/'))
@@ -415,7 +364,7 @@ data class Model(
             }
         }
 
-        private fun markerFileName(ditKind: String): String = when (ditKind) {
+        fun markerFileName(ditKind: String): String = when (ditKind) {
             "zimage" -> "ZIMAGE"
             "klein" -> "KLEIN"
             "qwen21" -> "QWEN_IMAGE_2_1"
@@ -453,6 +402,8 @@ data class UpscalerModel(
     val isDownloaded: Boolean = false,
     val isCustom: Boolean = false,
     val fileName: String = Model.UPSCALER_FILE_NAME,
+    val sha256: String? = null,
+    val isFromRemoteCatalog: Boolean = false,
 ) {
     val isMnn: Boolean get() = fileName.endsWith(".mnn", ignoreCase = true)
 
@@ -464,7 +415,11 @@ data class UpscalerModel(
             putExtra(ModelDownloadService.EXTRA_MODEL_NAME, name)
             putExtra(ModelDownloadService.EXTRA_FILE_URL, "${baseUrl.removeSuffix("/")}/$fileUri")
             putExtra(ModelDownloadService.EXTRA_IS_ZIP, false)
-            putExtra(ModelDownloadService.EXTRA_MODEL_TYPE, "upscaler")
+            putExtra(ModelDownloadService.EXTRA_MODEL_TYPE, ModelDownloadService.TYPE_UPSCALER)
+            putExtra(ModelDownloadService.EXTRA_TARGET_FILE_NAME, fileName)
+            if (!sha256.isNullOrBlank()) {
+                putExtra(ModelDownloadService.EXTRA_EXPECTED_SHA256, sha256)
+            }
         }
 
         context.startForegroundService(intent)
@@ -473,6 +428,7 @@ data class UpscalerModel(
 
 class UpscalerRepository private constructor(private val context: Context) {
     private val generationPreferences = GenerationPreferences(context)
+    private val catalogRepository = ModelCatalogRepository.getInstance(context)
     private val refreshMutex = Mutex()
 
     var upscalers by mutableStateOf<List<UpscalerModel>>(emptyList())
@@ -493,22 +449,44 @@ class UpscalerRepository private constructor(private val context: Context) {
     private fun initializeUpscalers(baseUrl: String): List<UpscalerModel> {
         val soc = getDeviceSoc()
         val suffix = Model.getChipsetSuffix(soc) ?: "min"
+        val catalog = catalogRepository.loadMergedCatalogBlocking()
+        val catalogIds = catalog.upscalers.map { it.id }.toSet()
+        dynamicCatalogUpscalerIds = catalogIds
 
-        val builtIns = listOf(
-            createAnimeUpscaler(baseUrl, suffix),
-            createRealisticUpscaler(baseUrl, suffix),
-        )
-        return builtIns + scanCustomUpscalers()
+        val builtIns = catalog.upscalers.map { entry ->
+            toUpscalerModel(entry, baseUrl, suffix)
+        }
+        return builtIns + scanCustomUpscalers(catalogIds + BUILT_IN_UPSCALER_IDS)
     }
 
-    private fun scanCustomUpscalers(): List<UpscalerModel> {
+    private fun toUpscalerModel(
+        entry: CatalogUpscalerEntry,
+        baseUrl: String,
+        suffix: String,
+    ): UpscalerModel {
+        val expandedUri = ModelCatalogParser.expandChipsetPlaceholder(entry.fileUri, suffix)
+        val weightFile = Model.resolveUpscalerFile(context, entry.id)
+        return UpscalerModel(
+            id = entry.id,
+            name = catalogRepository.resolveStringResource(entry.nameResKey, entry.name),
+            description = catalogRepository.resolveStringResource(entry.descriptionResKey, entry.description),
+            baseUrl = baseUrl,
+            fileUri = expandedUri,
+            isDownloaded = weightFile != null,
+            fileName = weightFile?.name ?: entry.fileName,
+            sha256 = entry.sha256,
+            isFromRemoteCatalog = entry.isFromRemote,
+        )
+    }
+
+    private fun scanCustomUpscalers(reservedUpscalerIds: Set<String>): List<UpscalerModel> {
         val modelsDir = Model.getModelsDir(context)
         if (!modelsDir.isDirectory) return emptyList()
         val result = mutableListOf<UpscalerModel>()
         modelsDir.listFiles()?.forEach { dir ->
             if (!dir.isDirectory) return@forEach
             val id = dir.name
-            if (id in BUILT_IN_UPSCALER_IDS) return@forEach
+            if (id in reservedUpscalerIds) return@forEach
             val weightFile = Model.resolveUpscalerFile(context, id) ?: return@forEach
             val displayName = id.removePrefix(Model.CUSTOM_UPSCALER_ID_PREFIX).ifBlank { id }
             val backendTag = if (weightFile.name.endsWith(".mnn", ignoreCase = true)) {
@@ -528,39 +506,6 @@ class UpscalerRepository private constructor(private val context: Context) {
             )
         }
         return result.sortedBy { it.name.lowercase() }
-    }
-
-    private fun createAnimeUpscaler(baseUrl: String, suffix: String): UpscalerModel {
-        val id = "upscaler_anime"
-        val fileUri =
-            "xororz/upscaler/resolve/main/realesrgan_x4plus_anime_6b/upscaler_$suffix.bin"
-
-        val isDownloaded = Model.isUpscalerDownloaded(context, id)
-
-        return UpscalerModel(
-            id = id,
-            name = context.getString(R.string.upscaler_anime),
-            description = context.getString(R.string.upscaler_anime_desc),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            isDownloaded = isDownloaded,
-        )
-    }
-
-    private fun createRealisticUpscaler(baseUrl: String, suffix: String): UpscalerModel {
-        val id = "upscaler_realistic"
-        val fileUri = "xororz/upscaler/resolve/main/4x_UltraSharpV2_Lite/upscaler_$suffix.bin"
-
-        val isDownloaded = Model.isUpscalerDownloaded(context, id)
-
-        return UpscalerModel(
-            id = id,
-            name = context.getString(R.string.upscaler_realistic),
-            description = context.getString(R.string.upscaler_realistic_desc),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            isDownloaded = isDownloaded,
-        )
     }
 
     // Re-read the base URL and rebuild the upscaler list so a base-URL change
@@ -655,6 +600,11 @@ class UpscalerRepository private constructor(private val context: Context) {
     companion object {
         val BUILT_IN_UPSCALER_IDS = setOf("upscaler_anime", "upscaler_realistic")
 
+        @Volatile
+        private var dynamicCatalogUpscalerIds: Set<String> = emptySet()
+
+        fun allReservedUpscalerIds(): Set<String> = BUILT_IN_UPSCALER_IDS + dynamicCatalogUpscalerIds
+
         @SuppressLint("StaticFieldLeak")
         @Volatile
         private var instance: UpscalerRepository? = null
@@ -667,11 +617,13 @@ class UpscalerRepository private constructor(private val context: Context) {
 
 class ModelRepository private constructor(private val context: Context) {
     private val generationPreferences = GenerationPreferences(context)
+    private val catalogRepository = ModelCatalogRepository.getInstance(context)
     private val refreshMutex = Mutex()
 
-    // Read by the create*Model() builders during a scan; refreshed from
+    // Read by catalog model builders during a scan; refreshed from
     // preferences at the start of every refresh, always under refreshMutex.
     private var baseUrl = "https://huggingface.co/"
+    private var variantOverrides: Map<String, String> = emptyMap()
 
     var models by mutableStateOf<List<Model>>(emptyList())
         private set
@@ -695,7 +647,7 @@ class ModelRepository private constructor(private val context: Context) {
                 if (!dir.isDirectory) return@forEach
 
                 val modelId = dir.name
-                if (modelId in RESERVED_MODEL_IDS) {
+                if (isReservedModelId(modelId)) {
                     Log.w(
                         "ModelRepository",
                         "skip custom model '$modelId': id conflicts with a built-in model",
@@ -778,37 +730,101 @@ class ModelRepository private constructor(private val context: Context) {
     }
 
     private fun initializeModels(): List<Model> {
-        val customModels = scanCustomModels()
+        val catalog = catalogRepository.loadMergedCatalogBlocking()
+        dynamicCatalogModelIds = catalog.models.map { it.id }.toSet()
 
-        val predefinedModels = mutableListOf<Model>().apply {
-            if (DitEngine.isSupportedDevice()) {
-                add(createZImageTurboModel())
-                add(createFlux2KleinModel())
-                add(createFlux2KleinModel(nineB = true))
-                add(createFlux3Model())
-                add(createQwenImage21Model())
-                add(createQwenImage21Model(turbo = true))
-                add(createKrea2TurboModel())
+        val customModels = scanCustomModels()
+        val soc = getDeviceSoc()
+        val chipsetSuffix = Model.getChipsetSuffix(soc) ?: "min"
+        val preferConvRot = DitEngine.usesConvRotWeights()
+
+        val predefinedModels = catalog.models
+            .filter { passesSocGate(it.socGate, soc) }
+            .map { entry ->
+                toModel(
+                    entry = entry,
+                    chipsetSuffix = chipsetSuffix,
+                    preferConvRot = preferConvRot,
+                    variantOverrideKey = variantOverrides[entry.id],
+                )
             }
-            if (isSdxlCapableSoc(getDeviceSoc())) {
-                add(createIllustriousV16Model())
-                add(createIllustriousV16Dmd2Model())
-                add(createCyberRealisticV10Model())
-                add(createCyberRealisticV10Dmd2Model())
-            }
-            add(createAnythingV5Model())
-            add(createAnythingV5ModelCPU())
-            add(createQteaMixModel())
-            add(createQteaMixModelCPU())
-            add(createAbsoluteRealityModel())
-            add(createAbsoluteRealityModelCPU())
-            add(createCuteYukiMixModel())
-            add(createCuteYukiMixModelCPU())
-            add(createChilloutMixModelCPU())
-            add(createChilloutMixModel())
-        }
 
         return customModels + predefinedModels.map { applyConfigDefaults(it) }
+    }
+
+    private fun passesSocGate(gate: SocGate, soc: String): Boolean = when (gate) {
+        SocGate.NONE -> true
+        SocGate.DIT_8550 -> DitEngine.isSupportedDevice()
+        SocGate.SDXL_8650 -> isSdxlCapableSoc(soc)
+        SocGate.QUALCOMM_NPU -> Model.isQualcommDevice()
+    }
+
+    private fun toModel(
+        entry: CatalogModelEntry,
+        chipsetSuffix: String,
+        preferConvRot: Boolean,
+        variantOverrideKey: String?,
+    ): Model {
+        if (entry.legacyCleanupFiles.isNotEmpty()) {
+            val modelDir = File(Model.getModelsDir(context), entry.id)
+            if (modelDir.isDirectory) {
+                entry.legacyCleanupFiles.forEach { fileName ->
+                    if (ModelCatalogParser.isValidLocalFileName(fileName)) {
+                        File(modelDir, fileName).delete()
+                    }
+                }
+            }
+        }
+
+        val resolvedVariant = entry.resolveVariant(
+            preferConvRot = preferConvRot,
+            overrideKey = variantOverrideKey,
+        )
+        val packageComponents = resolvedVariant?.files.orEmpty()
+        val packageFiles = packageComponents.map { it.toLegacyPackagePair() }
+        val expandedFileUri = if (entry.fileUri.isNotEmpty()) {
+            ModelCatalogParser.expandChipsetPlaceholder(entry.fileUri, chipsetSuffix)
+        } else {
+            ""
+        }
+
+        val isDownloaded = if (entry.isDit) {
+            Model.isDitPackageDownloaded(
+                context = context,
+                modelId = entry.id,
+                ditKind = entry.ditKind,
+                packageFiles = packageFiles,
+                availableVariants = entry.variants,
+            )
+        } else {
+            Model.isModelDownloaded(context, entry.id, isCustom = false)
+        }
+
+        return Model(
+            id = entry.id,
+            name = entry.name,
+            description = catalogRepository.resolveStringResource(
+                entry.descriptionResKey,
+                entry.description,
+            ),
+            baseUrl = baseUrl,
+            fileUri = expandedFileUri,
+            generationSize = entry.generationSize,
+            approximateSize = resolvedVariant?.approximateSize ?: entry.approximateSize,
+            isDownloaded = isDownloaded,
+            codeDefaults = entry.defaults,
+            runOnCpu = entry.runOnCpu,
+            isCustom = false,
+            isSdxl = entry.isSdxl,
+            isAnima = entry.isAnima,
+            ditKind = entry.ditKind,
+            packageFiles = packageFiles,
+            packageComponents = packageComponents,
+            availableVariants = entry.variants,
+            selectedVariantKey = resolvedVariant?.key ?: CatalogModelEntry.VARIANT_DEFAULT,
+            fileSha256 = entry.fileSha256,
+            isFromRemoteCatalog = entry.isFromRemote,
+        )
     }
 
     // Load config.json shipped inside the model's downloaded files, keeping
@@ -819,480 +835,7 @@ class ModelRepository private constructor(private val context: Context) {
         return model.copy(configDefaults = config.withFallback(model.configDefaults))
     }
 
-    // DiT packages are fetched file-by-file because they are too large to
-    // unpack from an archive on device.
-    private fun createZImageTurboModel(): Model {
-        val id = "z_image_turbo"
-        return Model(
-            id = id,
-            name = "Z-Image Turbo",
-            description = context.getString(R.string.z_image_turbo_description),
-            baseUrl = baseUrl,
-            packageFiles = Model.ZIMAGE_PACKAGE_FILES,
-            generationSize = 1024,
-            approximateSize = "8.8GB",
-            isDownloaded = Model.isDitPackageDownloaded(
-                context,
-                id,
-                "zimage",
-                Model.ZIMAGE_PACKAGE_FILES,
-            ),
-            codeDefaults = ModelConfig(
-                prompt = "a lovely cat wearing black sunglasses, studio photo,",
-                negativePrompt = "",
-                steps = 8f,
-                cfg = 1f,
-                scheduler = "euler",
-            ),
-            runOnCpu = false,
-            ditKind = "zimage",
-        )
-    }
-
-    private fun createFlux2KleinModel(nineB: Boolean = false): Model {
-        val id = if (nineB) "flux2_klein_9b" else "flux2_klein_4b"
-        val packageFiles = if (nineB) Model.KLEIN_9B_PACKAGE_FILES else Model.KLEIN_PACKAGE_FILES
-        return Model(
-            id = id,
-            name = if (nineB) "FLUX.2 Klein 9B" else "FLUX.2 Klein 4B",
-            description = context.getString(
-                if (nineB) R.string.flux2_klein_9b_description else R.string.flux2_klein_description,
-            ),
-            baseUrl = baseUrl,
-            packageFiles = packageFiles,
-            generationSize = 1024,
-            approximateSize = if (nineB) "10.8GB" else "6.7GB",
-            isDownloaded = Model.isDitPackageDownloaded(
-                context,
-                id,
-                "klein",
-                packageFiles,
-            ),
-            codeDefaults = ModelConfig(
-                prompt = "a lovely cat wearing black sunglasses, studio photo,",
-                negativePrompt = "",
-                steps = 4f,
-                cfg = 1f,
-                scheduler = "euler",
-                // 1.0 keeps the base image as a pure reference (or a full
-                // redraw inside a mask); lower values also start from it.
-                denoiseStrength = 1f,
-            ),
-            runOnCpu = false,
-            ditKind = "klein",
-        )
-    }
-
-    private fun createFlux3Model(): Model {
-        val id = "flux3_image_klein"
-        return Model(
-            id = id,
-            name = "FLUX.3 Image Klein",
-            description = context.getString(R.string.flux3_description),
-            baseUrl = baseUrl,
-            packageFiles = Model.FLUX3_PACKAGE_FILES,
-            generationSize = 1024,
-            approximateSize = "9.0GB",
-            isDownloaded = Model.isDitPackageDownloaded(
-                context,
-                id,
-                "klein",
-                Model.FLUX3_PACKAGE_FILES,
-            ),
-            codeDefaults = ModelConfig(
-                prompt = "a lovely cat wearing black sunglasses, studio photo,",
-                negativePrompt = "",
-                steps = 16f,
-                cfg = 1f,
-                scheduler = "euler",
-                denoiseStrength = 1f,
-            ),
-            runOnCpu = false,
-            // Klein's reference path applies; sd.cpp detects the model from its weights.
-            ditKind = "klein",
-        )
-    }
-
-    private fun createQwenImage21Model(turbo: Boolean = false): Model {
-        val id = if (turbo) "qwen_image_2_1_turbo" else "qwen_image_2_1"
-        val packageFiles = if (turbo) Model.QWEN_IMAGE_2_1_TURBO_PACKAGE_FILES else Model.QWEN_IMAGE_2_1_PACKAGE_FILES
-        if (!turbo) {
-            // The package used to ship a Q4_0 dit.gguf; the FP8 dit.safetensors
-            // replaced it and nothing reads the old file, so reclaim its 4GB.
-            File(File(Model.getModelsDir(context), id), "dit.gguf").delete()
-        }
-        return Model(
-            id = id,
-            name = if (turbo) "Qwen Image 2.1 Turbo" else "Qwen Image 2.1",
-            description = context.getString(
-                if (turbo) R.string.qwen_image_2_1_turbo_description else R.string.qwen_image_2_1_description,
-            ),
-            baseUrl = baseUrl,
-            packageFiles = packageFiles,
-            generationSize = 1024,
-            approximateSize = "13.7GB",
-            isDownloaded = Model.isDitPackageDownloaded(
-                context,
-                id,
-                "qwen21",
-                packageFiles,
-            ),
-            codeDefaults = ModelConfig(
-                prompt = "a lovely cat holding a sign that says 'Qwen Image 2.1',",
-                negativePrompt = "",
-                steps = if (turbo) 8f else 20f,
-                cfg = 1f,
-                scheduler = "euler",
-                denoiseStrength = 1f,
-            ),
-            runOnCpu = false,
-            ditKind = "qwen21",
-        )
-    }
-
-    private fun createKrea2TurboModel(): Model {
-        val id = "krea_2_turbo"
-        return Model(
-            id = id,
-            name = "Krea 2 Turbo",
-            description = context.getString(R.string.krea_2_turbo_description),
-            baseUrl = baseUrl,
-            packageFiles = Model.KREA_2_TURBO_PACKAGE_FILES,
-            generationSize = 1024,
-            approximateSize = "9.6GB",
-            isDownloaded = Model.isDitPackageDownloaded(
-                context,
-                id,
-                "krea2turbo",
-                Model.KREA_2_TURBO_PACKAGE_FILES,
-            ),
-            codeDefaults = ModelConfig(
-                prompt = "a lovely cat wearing black sunglasses, studio photo,",
-                negativePrompt = "",
-                steps = 8f,
-                cfg = 1f,
-                scheduler = "euler",
-                denoiseStrength = 1f,
-            ),
-            runOnCpu = false,
-            ditKind = "krea2turbo",
-        )
-    }
-
     private fun isSdxlCapableSoc(soc: String): Boolean = soc in setOf("SM8750", "SM8750P", "SM8850", "SM8850P", "SM8845", "SM8950", "SM8975", "SM8650")
-
-    private fun createCyberRealisticV10Model(): Model {
-        val id = "cyber_realistic_v10"
-        val fileUri = "xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_qnn2.28_8gen3.zip"
-
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-
-        return Model(
-            id = id,
-            name = "CyberRealistic v10",
-            description = context.getString(R.string.cyberrealistic_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            generationSize = 1024,
-            approximateSize = "4.2GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "masterpiece, best quality, a majestic cat sitting on a windowsill at sunset,",
-                negativePrompt = "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry,",
-            ),
-            runOnCpu = false,
-            isSdxl = true,
-        )
-    }
-
-    private fun createCyberRealisticV10Dmd2Model(): Model {
-        val id = "cyber_realistic_v10_dmd2"
-        val fileUri = "xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_dmd2_qnn2.28_8gen3.zip"
-
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-
-        return Model(
-            id = id,
-            name = "CyberRealistic v10 DMD2",
-            description = context.getString(R.string.dmd2_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            generationSize = 1024,
-            approximateSize = "4.2GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "masterpiece, best quality, a majestic cat sitting on a windowsill at sunset,",
-                negativePrompt = "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry,",
-            ),
-            // steps/cfg/scheduler intentionally unset: the distilled model
-            // ships them in a config.json bundled inside the zip.
-            runOnCpu = false,
-            isSdxl = true,
-        )
-    }
-
-    private fun createIllustriousV16Model(): Model {
-        val id = "illustrious_v16"
-        val fileUri = "xororz/sdxl-qnn/resolve/main/illustrious_v16_qnn2.28_8gen3.zip"
-
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-
-        return Model(
-            id = id,
-            name = "Illustrious v16",
-            description = context.getString(R.string.illustriousv16_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            generationSize = 1024,
-            approximateSize = "4.2GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "1girl, solo, blue twintails, very long hair, bangs, blue eyes, jewelry, necklace, hair bow, off-shoulder white frilled dress, bare shoulders, collarbone, underwater, floating hair, reaching towards viewer, air bubbles, blue theme, blurry foreground, masterpiece",
-                negativePrompt = "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
-            ),
-            runOnCpu = false,
-            isSdxl = true,
-        )
-    }
-
-    private fun createIllustriousV16Dmd2Model(): Model {
-        val id = "illustrious_v16_dmd2"
-        val fileUri = "xororz/sdxl-qnn/resolve/main/illustrious_v16_dmd2_qnn2.28_8gen3.zip"
-
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-
-        return Model(
-            id = id,
-            name = "Illustrious v16 DMD2",
-            description = context.getString(R.string.dmd2_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            generationSize = 1024,
-            approximateSize = "4.2GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "1girl, solo, blue twintails, very long hair, bangs, blue eyes, jewelry, necklace, hair bow, off-shoulder white frilled dress, bare shoulders, collarbone, underwater, floating hair, reaching towards viewer, air bubbles, blue theme, blurry foreground, masterpiece",
-                negativePrompt = "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
-            ),
-            runOnCpu = false,
-            isSdxl = true,
-        )
-    }
-
-    private fun createAnythingV5Model(): Model {
-        val id = "anythingv5"
-        val soc = getDeviceSoc()
-        val suffix = Model.getChipsetSuffix(soc) ?: "min"
-        val fileUri = "xororz/sd-qnn/resolve/main/AnythingV5_qnn2.28_$suffix.zip"
-
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-        return Model(
-            id = id,
-            name = "Anything V5.0",
-            description = context.getString(R.string.anythingv5_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.1GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "masterpiece, best quality, 1girl, solo, cute, white hair,",
-                negativePrompt = "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
-            ),
-            runOnCpu = false,
-        )
-    }
-
-    private fun createAnythingV5ModelCPU(): Model {
-        val id = "anythingv5cpu"
-        val fileUri = "xororz/sd-mnn/resolve/main/AnythingV5.zip"
-
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-
-        return Model(
-            id = id,
-            name = "Anything V5.0",
-            description = context.getString(R.string.anythingv5_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.2GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "masterpiece, best quality, 1girl, solo, cute, white hair,",
-                negativePrompt = "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
-            ),
-            runOnCpu = true,
-        )
-    }
-
-    private fun createQteaMixModel(): Model {
-        val id = "qteamix"
-        val soc = getDeviceSoc()
-        val suffix = Model.getChipsetSuffix(soc) ?: "min"
-        val fileUri = "xororz/sd-qnn/resolve/main/QteaMix_qnn2.28_$suffix.zip"
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-        return Model(
-            id = id,
-            name = "QteaMix",
-            description = context.getString(R.string.qteamix_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.1GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "chibi, best quality, 1girl, solo, cute, pink hair,",
-                negativePrompt = "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
-            ),
-        )
-    }
-
-    private fun createQteaMixModelCPU(): Model {
-        val id = "qteamixcpu"
-        val fileUri = "xororz/sd-mnn/resolve/main/QteaMix.zip"
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-
-        return Model(
-            id = id,
-            name = "QteaMix",
-            description = context.getString(R.string.qteamix_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.2GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "chibi, best quality, 1girl, solo, cute, pink hair,",
-                negativePrompt = "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
-            ),
-            runOnCpu = true,
-        )
-    }
-
-    private fun createCuteYukiMixModel(): Model {
-        val id = "cuteyukimix"
-        val soc = getDeviceSoc()
-        val suffix = Model.getChipsetSuffix(soc) ?: "min"
-        val fileUri = "xororz/sd-qnn/resolve/main/CuteYukiMix_qnn2.28_$suffix.zip"
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-        return Model(
-            id = id,
-            name = "CuteYukiMix",
-            description = context.getString(R.string.cuteyukimix_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.1GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "masterpiece, best quality, 1girl, solo, cute, white hair,",
-                negativePrompt = "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
-            ),
-        )
-    }
-
-    private fun createCuteYukiMixModelCPU(): Model {
-        val id = "cuteyukimixcpu"
-        val fileUri = "xororz/sd-mnn/resolve/main/CuteYukiMix.zip"
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-
-        return Model(
-            id = id,
-            name = "CuteYukiMix",
-            description = context.getString(R.string.cuteyukimix_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.2GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "masterpiece, best quality, 1girl, solo, cute, white hair,",
-                negativePrompt = "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
-            ),
-            runOnCpu = true,
-        )
-    }
-
-    private fun createAbsoluteRealityModel(): Model {
-        val id = "absolutereality"
-        val soc = getDeviceSoc()
-        val suffix = Model.getChipsetSuffix(soc) ?: "min"
-        val fileUri = "xororz/sd-qnn/resolve/main/AbsoluteReality_qnn2.28_$suffix.zip"
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-        return Model(
-            id = id,
-            name = "Absolute Reality",
-            description = context.getString(R.string.absolutereality_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.1GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "masterpiece, best quality, ultra-detailed, realistic, 8k, a cat on grass,",
-                negativePrompt = "worst quality, low quality, normal quality, poorly drawn, lowres, low resolution, signature, watermarks, ugly, out of focus, error, blurry, unclear photo, bad photo, unrealistic, semi realistic, pixelated, cartoon, anime, cgi, drawing, 2d, 3d, censored, duplicate,",
-            ),
-            runOnCpu = false,
-        )
-    }
-
-    private fun createAbsoluteRealityModelCPU(): Model {
-        val id = "absoluterealitycpu"
-        val fileUri = "xororz/sd-mnn/resolve/main/AbsoluteReality.zip"
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-
-        return Model(
-            id = id,
-            name = "Absolute Reality",
-            description = context.getString(R.string.absolutereality_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.2GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "masterpiece, best quality, ultra-detailed, realistic, 8k, a cat on grass,",
-                negativePrompt = "worst quality, low quality, normal quality, poorly drawn, lowres, low resolution, signature, watermarks, ugly, out of focus, error, blurry, unclear photo, bad photo, unrealistic, semi realistic, pixelated, cartoon, anime, cgi, drawing, 2d, 3d, censored, duplicate,",
-            ),
-            runOnCpu = true,
-        )
-    }
-
-    private fun createChilloutMixModel(): Model {
-        val id = "chilloutmix"
-        val soc = getDeviceSoc()
-        val suffix = Model.getChipsetSuffix(soc) ?: "min"
-        val fileUri = "xororz/sd-qnn/resolve/main/ChilloutMix_qnn2.28_$suffix.zip"
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-        return Model(
-            id = id,
-            name = "ChilloutMix",
-            description = context.getString(R.string.chilloutmix_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.1GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "RAW photo, best quality, realistic, photo-realistic, masterpiece, 1girl, upper body, facing front, portrait, white shirt",
-                negativePrompt = "paintings, cartoon, anime, lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, skin spots, acnes, skin blemishes",
-            ),
-            runOnCpu = false,
-        )
-    }
-
-    private fun createChilloutMixModelCPU(): Model {
-        val id = "chilloutmixcpu"
-        val fileUri = "xororz/sd-mnn/resolve/main/ChilloutMix.zip"
-        val isDownloaded = Model.isModelDownloaded(context, id, false)
-
-        return Model(
-            id = id,
-            name = "ChilloutMix",
-            description = context.getString(R.string.chilloutmix_description),
-            baseUrl = baseUrl,
-            fileUri = fileUri,
-            approximateSize = "1.2GB",
-            isDownloaded = isDownloaded,
-            codeDefaults = ModelConfig(
-                prompt = "RAW photo, best quality, realistic, photo-realistic, masterpiece, 1girl, upper body, facing front, portrait, white shirt",
-                negativePrompt = "paintings, cartoon, anime, lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, skin spots, acnes, skin blemishes",
-            ),
-            runOnCpu = true,
-        )
-    }
 
     suspend fun refreshModelState(modelId: String) {
         refreshMutex.withLock {
@@ -1306,6 +849,7 @@ class ModelRepository private constructor(private val context: Context) {
                                 modelId,
                                 model.ditKind,
                                 model.packageFiles,
+                                model.availableVariants,
                             )
                         } else {
                             Model.isModelDownloaded(context, modelId, model.isCustom)
@@ -1324,16 +868,16 @@ class ModelRepository private constructor(private val context: Context) {
     suspend fun refreshAllModels() {
         refreshMutex.withLock {
             baseUrl = generationPreferences.getBaseUrl()
+            variantOverrides = generationPreferences.getAllModelVariantOverrides()
             models = withContext(Dispatchers.IO) { initializeModels() }
             isLoaded = true
         }
     }
 
     companion object {
-        // IDs reserved by built-in models and upscalers. Custom model
-        // directories that match one of these would collide with the built-in
-        // entry on disk and in the UI list, so they are skipped during scan.
-        // Keep in sync with the create*Model() functions and UpscalerRepository.
+        // Static baseline IDs reserved by built-in models (safe to query even
+        // before Android Context loads model_catalog.json, e.g. in unit tests).
+        // Augmented dynamically by catalog entries once ModelCatalogRepository loads.
         private val RESERVED_MODEL_IDS = setOf(
             // SDXL (NPU)
             "illustrious_v16", "illustrious_v16_dmd2",
@@ -1348,13 +892,21 @@ class ModelRepository private constructor(private val context: Context) {
             "flux3_image_klein", "qwen_image_2_1_turbo", "krea_2_turbo",
         )
 
+        @Volatile
+        private var dynamicCatalogModelIds: Set<String> = emptySet()
+
+        private fun allReservedIds(): Set<String> = RESERVED_MODEL_IDS + dynamicCatalogModelIds
+
         // Case-sensitive like app storage (ext4). Pass ignoreCase where the
         // models live on storage that ignores case (ModelStorage.ignoresCase):
         // there "AnythingV5" is the built-in "anythingv5" folder.
-        fun isReservedModelId(id: String, ignoreCase: Boolean = false): Boolean = if (ignoreCase) {
-            RESERVED_MODEL_IDS.any { it.equals(id, ignoreCase = true) }
-        } else {
-            id in RESERVED_MODEL_IDS
+        fun isReservedModelId(id: String, ignoreCase: Boolean = false): Boolean {
+            val all = allReservedIds()
+            return if (ignoreCase) {
+                all.any { it.equals(id, ignoreCase = true) }
+            } else {
+                id in all
+            }
         }
 
         @SuppressLint("StaticFieldLeak")

@@ -1,0 +1,775 @@
+{
+  "schemaVersion": 1,
+  "catalogId": "neo-local-dream-builtin",
+  "updatedAt": "2026-12-13",
+  "models": [
+    {
+      "id": "z_image_turbo",
+      "name": "Z-Image Turbo",
+      "descriptionResKey": "z_image_turbo_description",
+      "description": "Fast 8-step DiT text-to-image model on Snapdragon NPU.",
+      "backendType": "zimage",
+      "ditKind": "zimage",
+      "generationSize": 1024,
+      "approximateSize": "8.8GB",
+      "socGate": "dit_8550",
+      "markerFile": "ZIMAGE",
+      "defaults": {
+        "prompt": "a lovely cat wearing black sunglasses, studio photo,",
+        "negativePrompt": "",
+        "steps": 8.0,
+        "cfg": 1.0,
+        "scheduler": "euler"
+      },
+      "variants": {
+        "default": {
+          "label": "FP8",
+          "approximateSize": "8.8GB",
+          "files": [
+            {
+              "remote": "Kijai/Z-Image_comfy_fp8_scaled/resolve/main/z-image-turbo_fp8_scaled_e4m3fn_KJ.safetensors",
+              "local": "dit.safetensors"
+            },
+            {
+              "remote": "zhiyuanasad/z_image_turbo_adreno/resolve/main/llm.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_zimage_qwen3_4b"
+            },
+            {
+              "remote": "zhiyuanasad/z_image_turbo_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_zimage"
+            },
+            {
+              "remote": "Tongyi-MAI/Z-Image-Turbo/resolve/main/tokenizer/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_zimage"
+            }
+          ]
+        },
+        "convrot": {
+          "label": "INT4 ConvRot",
+          "approximateSize": "6.5GB",
+          "files": [
+            {
+              "remote": "JoaoZaokk/Z-Image-Turbo-W4A4-ConvRot/resolve/main/zimage_turbo_w4a4.safetensors",
+              "local": "dit-convrot.safetensors"
+            },
+            {
+              "remote": "zhiyuanasad/z_image_turbo_adreno/resolve/main/llm.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_zimage_qwen3_4b"
+            },
+            {
+              "remote": "zhiyuanasad/z_image_turbo_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_zimage"
+            },
+            {
+              "remote": "Tongyi-MAI/Z-Image-Turbo/resolve/main/tokenizer/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_zimage"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "flux2_klein_4b",
+      "name": "FLUX.2 Klein 4B",
+      "descriptionResKey": "flux2_klein_description",
+      "description": "Compact 4-step FLUX.2 Klein 4B DiT model with reference editing.",
+      "backendType": "klein",
+      "ditKind": "klein",
+      "generationSize": 1024,
+      "approximateSize": "6.7GB",
+      "socGate": "dit_8550",
+      "markerFile": "KLEIN",
+      "defaults": {
+        "prompt": "a lovely cat wearing black sunglasses, studio photo,",
+        "negativePrompt": "",
+        "steps": 4.0,
+        "cfg": 1.0,
+        "scheduler": "euler",
+        "denoiseStrength": 1.0
+      },
+      "variants": {
+        "default": {
+          "label": "FP8",
+          "approximateSize": "6.7GB",
+          "files": [
+            {
+              "remote": "black-forest-labs/FLUX.2-klein-4b-fp8/resolve/main/flux-2-klein-4b-fp8.safetensors",
+              "local": "dit.safetensors"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/llm.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_klein_4b"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_flux2_klein"
+            },
+            {
+              "remote": "Qwen/Qwen3-4B/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_4b"
+            }
+          ]
+        },
+        "convrot": {
+          "label": "INT4 ConvRot",
+          "approximateSize": "5.0GB",
+          "files": [
+            {
+              "remote": "toxicdog/FLUX.2-klein-4B-INT4-ConvRot/resolve/main/flux-2-klein-4b-int4_convrot.safetensors",
+              "local": "dit-convrot.safetensors"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/llm.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_klein_4b"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_flux2_klein"
+            },
+            {
+              "remote": "Qwen/Qwen3-4B/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_4b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "flux2_klein_9b",
+      "name": "FLUX.2 Klein 9B",
+      "descriptionResKey": "flux2_klein_9b_description",
+      "description": "Higher-capacity 4-step FLUX.2 Klein 9B DiT model.",
+      "backendType": "klein",
+      "ditKind": "klein",
+      "generationSize": 1024,
+      "approximateSize": "10.8GB",
+      "socGate": "dit_8550",
+      "markerFile": "KLEIN",
+      "defaults": {
+        "prompt": "a lovely cat wearing black sunglasses, studio photo,",
+        "negativePrompt": "",
+        "steps": 4.0,
+        "cfg": 1.0,
+        "scheduler": "euler",
+        "denoiseStrength": 1.0
+      },
+      "variants": {
+        "default": {
+          "label": "Q4_0 GGUF",
+          "approximateSize": "10.8GB",
+          "files": [
+            {
+              "remote": "leejet/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q4_0.gguf",
+              "local": "dit.gguf"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_8b_q4_0"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_flux2_klein"
+            },
+            {
+              "remote": "Qwen/Qwen3-8B/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_8b"
+            }
+          ]
+        },
+        "convrot": {
+          "label": "INT4 ConvRot",
+          "approximateSize": "10.5GB",
+          "files": [
+            {
+              "remote": "ariaotp/INT4-ConvRot-W4A4-ComfyUI/resolve/main/Flux2-Klein-9B/flux-2-klein-9b-int4_convrot.safetensors",
+              "local": "dit-convrot.safetensors"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_8b_q4_0"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_flux2_klein"
+            },
+            {
+              "remote": "Qwen/Qwen3-8B/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_8b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "flux3_image_klein",
+      "name": "FLUX.3 Image Klein",
+      "descriptionResKey": "flux3_description",
+      "description": "FLUX.3 Image Klein DiT model with Qwen3-VL-4B text encoder.",
+      "backendType": "klein",
+      "ditKind": "klein",
+      "generationSize": 1024,
+      "approximateSize": "9.0GB",
+      "socGate": "dit_8550",
+      "markerFile": "KLEIN",
+      "defaults": {
+        "prompt": "a lovely cat wearing black sunglasses, studio photo,",
+        "negativePrompt": "",
+        "steps": 16.0,
+        "cfg": 1.0,
+        "scheduler": "euler",
+        "denoiseStrength": 1.0
+      },
+      "variants": {
+        "default": {
+          "label": "FP8",
+          "approximateSize": "9.0GB",
+          "files": [
+            {
+              "remote": "unsloth/flux-3-image-klein/resolve/main/variants/fp8r/model.safetensors",
+              "local": "dit.safetensors"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_vl_4b_q4_0"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_flux2_klein"
+            },
+            {
+              "remote": "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_vl_4b"
+            }
+          ]
+        },
+        "convrot": {
+          "label": "INT4 ConvRot",
+          "approximateSize": "6.5GB",
+          "files": [
+            {
+              "remote": "toxicdog/FLUX.3-Image-Klein-INT4-ConvRot-ComfyUI/resolve/main/diffusion_models/flux3_image_klein_sd_int4_convrot.safetensors",
+              "local": "dit-convrot.safetensors"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_vl_4b_q4_0"
+            },
+            {
+              "remote": "zhiyuanasad/flux2_klein_adreno/resolve/main/vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_flux2_klein"
+            },
+            {
+              "remote": "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_vl_4b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "qwen_image_2_1",
+      "name": "Qwen Image 2.1",
+      "descriptionResKey": "qwen_image_2_1_description",
+      "description": "Qwen Image 2.1 with strong multilingual text rendering and reference editing.",
+      "backendType": "qwen21",
+      "ditKind": "qwen21",
+      "generationSize": 1024,
+      "approximateSize": "13.7GB",
+      "socGate": "dit_8550",
+      "markerFile": "QWEN_IMAGE_2_1",
+      "legacyCleanupFiles": [
+        "dit.gguf"
+      ],
+      "defaults": {
+        "prompt": "a lovely cat holding a sign that says 'Qwen Image 2.1',",
+        "negativePrompt": "",
+        "steps": 20.0,
+        "cfg": 1.0,
+        "scheduler": "euler",
+        "denoiseStrength": 1.0
+      },
+      "variants": {
+        "default": {
+          "label": "FP8",
+          "approximateSize": "13.7GB",
+          "files": [
+            {
+              "remote": "unsloth/Qwen-Image-2.1-FP8/resolve/main/Qwen-Image-2.1-FP8.safetensors",
+              "local": "dit.safetensors"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_vl_8b_q4_0"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf",
+              "local": "llm_vision.gguf",
+              "sharedKey": "mmproj_qwen3_vl_8b_f16"
+            },
+            {
+              "remote": "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_vl_8b"
+            },
+            {
+              "remote": "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_qwen_image_2_1"
+            }
+          ]
+        },
+        "convrot": {
+          "label": "INT4 ConvRot",
+          "approximateSize": "10.6GB",
+          "files": [
+            {
+              "remote": "poor7/Models/resolve/main/qwen_image_2.1-int4_convrot.safetensors",
+              "local": "dit-convrot.safetensors"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_vl_8b_q4_0"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf",
+              "local": "llm_vision.gguf",
+              "sharedKey": "mmproj_qwen3_vl_8b_f16"
+            },
+            {
+              "remote": "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_vl_8b"
+            },
+            {
+              "remote": "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_qwen_image_2_1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "qwen_image_2_1_turbo",
+      "name": "Qwen Image 2.1 Turbo",
+      "descriptionResKey": "qwen_image_2_1_turbo_description",
+      "description": "Distilled 8-step Qwen Image 2.1 sharing LLM, Vision, and VAE weights.",
+      "backendType": "qwen21",
+      "ditKind": "qwen21",
+      "generationSize": 1024,
+      "approximateSize": "13.7GB",
+      "socGate": "dit_8550",
+      "markerFile": "QWEN_IMAGE_2_1",
+      "defaults": {
+        "prompt": "a lovely cat holding a sign that says 'Qwen Image 2.1',",
+        "negativePrompt": "",
+        "steps": 8.0,
+        "cfg": 1.0,
+        "scheduler": "euler",
+        "denoiseStrength": 1.0
+      },
+      "variants": {
+        "default": {
+          "label": "FP8",
+          "approximateSize": "13.7GB",
+          "files": [
+            {
+              "remote": "unsloth/Qwen-Image-2.1-Turbo-FP8/resolve/main/Qwen-Image-2.1-Turbo-FP8.safetensors",
+              "local": "dit.safetensors"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_vl_8b_q4_0"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf",
+              "local": "llm_vision.gguf",
+              "sharedKey": "mmproj_qwen3_vl_8b_f16"
+            },
+            {
+              "remote": "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_vl_8b"
+            },
+            {
+              "remote": "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_qwen_image_2_1"
+            }
+          ]
+        },
+        "convrot": {
+          "label": "INT4 ConvRot",
+          "approximateSize": "10.6GB",
+          "files": [
+            {
+              "remote": "toxicdog/Qwen-Image-2.1-Turbo-INT4-ConvRot/resolve/main/diffusion_models/qwen_image_2.1_turbo_int4_convrot.safetensors",
+              "local": "dit-convrot.safetensors"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_vl_8b_q4_0"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf",
+              "local": "llm_vision.gguf",
+              "sharedKey": "mmproj_qwen3_vl_8b_f16"
+            },
+            {
+              "remote": "Qwen/Qwen3-VL-8B-Instruct/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_vl_8b"
+            },
+            {
+              "remote": "Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_qwen_image_2_1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "krea_2_turbo",
+      "name": "Krea 2 Turbo",
+      "descriptionResKey": "krea_2_turbo_description",
+      "description": "Fast 8-step Krea 2 Turbo DiT model with Qwen3-VL-4B encoder.",
+      "backendType": "krea2turbo",
+      "ditKind": "krea2turbo",
+      "generationSize": 1024,
+      "approximateSize": "9.6GB",
+      "socGate": "dit_8550",
+      "markerFile": "KREA_2_TURBO",
+      "defaults": {
+        "prompt": "a lovely cat wearing black sunglasses, studio photo,",
+        "negativePrompt": "",
+        "steps": 8.0,
+        "cfg": 1.0,
+        "scheduler": "euler",
+        "denoiseStrength": 1.0
+      },
+      "variants": {
+        "default": {
+          "label": "MXFP4 GGUF",
+          "approximateSize": "9.6GB",
+          "files": [
+            {
+              "remote": "gguf-org/krea-2-gguf/resolve/main/krea2_turbo-mxfp4_moe.gguf",
+              "local": "dit.gguf"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_vl_4b_q4_0"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-4B-Instruct-f16.gguf",
+              "local": "llm_vision.gguf",
+              "sharedKey": "mmproj_qwen3_vl_4b_f16"
+            },
+            {
+              "remote": "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_vl_4b"
+            },
+            {
+              "remote": "Osrivers/wan_2.1_vae.safetensors/resolve/main/wan_2.1_vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_wan_2_1"
+            }
+          ]
+        },
+        "convrot": {
+          "label": "INT4 ConvRot",
+          "approximateSize": "8.4GB",
+          "files": [
+            {
+              "remote": "poor7/Models/resolve/main/krea2_turbo_int4.safetensors",
+              "local": "dit-convrot.safetensors"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf",
+              "local": "llm.gguf",
+              "sharedKey": "llm_qwen3_vl_4b_q4_0"
+            },
+            {
+              "remote": "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-4B-Instruct-f16.gguf",
+              "local": "llm_vision.gguf",
+              "sharedKey": "mmproj_qwen3_vl_4b_f16"
+            },
+            {
+              "remote": "Qwen/Qwen3-VL-4B-Instruct/resolve/main/tokenizer.json",
+              "local": "tokenizer.json",
+              "sharedKey": "tok_qwen3_vl_4b"
+            },
+            {
+              "remote": "Osrivers/wan_2.1_vae.safetensors/resolve/main/wan_2.1_vae.safetensors",
+              "local": "vae.safetensors",
+              "sharedKey": "vae_wan_2_1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "illustrious_v16",
+      "name": "Illustrious v16",
+      "descriptionResKey": "illustriousv16_description",
+      "description": "Illustrious v16 SDXL anime model on Snapdragon NPU.",
+      "backendType": "sdxl",
+      "generationSize": 1024,
+      "approximateSize": "4.2GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/sdxl-qnn/resolve/main/illustrious_v16_qnn2.28_8gen3.zip",
+      "defaults": {
+        "prompt": "1girl, solo, blue twintails, very long hair, bangs, blue eyes, jewelry, necklace, hair bow, off-shoulder white frilled dress, bare shoulders, collarbone, underwater, floating hair, reaching towards viewer, air bubbles, blue theme, blurry foreground, masterpiece",
+        "negativePrompt": "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,"
+      }
+    },
+    {
+      "id": "illustrious_v16_dmd2",
+      "name": "Illustrious v16 DMD2",
+      "descriptionResKey": "dmd2_description",
+      "description": "Distilled few-step Illustrious v16 SDXL model on Snapdragon NPU.",
+      "backendType": "sdxl",
+      "generationSize": 1024,
+      "approximateSize": "4.2GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/sdxl-qnn/resolve/main/illustrious_v16_dmd2_qnn2.28_8gen3.zip",
+      "defaults": {
+        "prompt": "1girl, solo, blue twintails, very long hair, bangs, blue eyes, jewelry, necklace, hair bow, off-shoulder white frilled dress, bare shoulders, collarbone, underwater, floating hair, reaching towards viewer, air bubbles, blue theme, blurry foreground, masterpiece",
+        "negativePrompt": "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,"
+      }
+    },
+    {
+      "id": "cyber_realistic_v10",
+      "name": "CyberRealistic v10",
+      "descriptionResKey": "cyberrealistic_description",
+      "description": "Photorealistic SDXL model on Snapdragon NPU.",
+      "backendType": "sdxl",
+      "generationSize": 1024,
+      "approximateSize": "4.2GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_qnn2.28_8gen3.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, a majestic cat sitting on a windowsill at sunset,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry,"
+      }
+    },
+    {
+      "id": "cyber_realistic_v10_dmd2",
+      "name": "CyberRealistic v10 DMD2",
+      "descriptionResKey": "dmd2_description",
+      "description": "Distilled few-step CyberRealistic v10 SDXL model on Snapdragon NPU.",
+      "backendType": "sdxl",
+      "generationSize": 1024,
+      "approximateSize": "4.2GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/sdxl-qnn/resolve/main/cyber_realistic_v10_dmd2_qnn2.28_8gen3.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, a majestic cat sitting on a windowsill at sunset,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry,"
+      }
+    },
+    {
+      "id": "anythingv5",
+      "name": "Anything V5.0",
+      "descriptionResKey": "anythingv5_description",
+      "description": "Anime-style Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.1GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/AnythingV5_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, cute, white hair,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,"
+      }
+    },
+    {
+      "id": "anythingv5cpu",
+      "name": "Anything V5.0",
+      "descriptionResKey": "anythingv5_description",
+      "description": "Anime-style Stable Diffusion 1.5 model (CPU/GPU).",
+      "backendType": "sd15cpu",
+      "generationSize": 512,
+      "approximateSize": "1.2GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-mnn/resolve/main/AnythingV5.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, cute, white hair,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,"
+      }
+    },
+    {
+      "id": "qteamix",
+      "name": "QteaMix",
+      "descriptionResKey": "qteamix_description",
+      "description": "Chibi anime Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.1GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/QteaMix_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "chibi, best quality, 1girl, solo, cute, pink hair,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,"
+      }
+    },
+    {
+      "id": "qteamixcpu",
+      "name": "QteaMix",
+      "descriptionResKey": "qteamix_description",
+      "description": "Chibi anime Stable Diffusion 1.5 model (CPU/GPU).",
+      "backendType": "sd15cpu",
+      "generationSize": 512,
+      "approximateSize": "1.2GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-mnn/resolve/main/QteaMix.zip",
+      "defaults": {
+        "prompt": "chibi, best quality, 1girl, solo, cute, pink hair,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,"
+      }
+    },
+    {
+      "id": "absolutereality",
+      "name": "Absolute Reality",
+      "descriptionResKey": "absolutereality_description",
+      "description": "Realistic Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.1GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/AbsoluteReality_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, ultra-detailed, realistic, 8k, a cat on grass,",
+        "negativePrompt": "worst quality, low quality, normal quality, poorly drawn, lowres, low resolution, signature, watermarks, ugly, out of focus, error, blurry, unclear photo, bad photo, unrealistic, semi realistic, pixelated, cartoon, anime, cgi, drawing, 2d, 3d, censored, duplicate,"
+      }
+    },
+    {
+      "id": "absoluterealitycpu",
+      "name": "Absolute Reality",
+      "descriptionResKey": "absolutereality_description",
+      "description": "Realistic Stable Diffusion 1.5 model (CPU/GPU).",
+      "backendType": "sd15cpu",
+      "generationSize": 512,
+      "approximateSize": "1.2GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-mnn/resolve/main/AbsoluteReality.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, ultra-detailed, realistic, 8k, a cat on grass,",
+        "negativePrompt": "worst quality, low quality, normal quality, poorly drawn, lowres, low resolution, signature, watermarks, ugly, out of focus, error, blurry, unclear photo, bad photo, unrealistic, semi realistic, pixelated, cartoon, anime, cgi, drawing, 2d, 3d, censored, duplicate,"
+      }
+    },
+    {
+      "id": "cuteyukimix",
+      "name": "CuteYukiMix",
+      "descriptionResKey": "cuteyukimix_description",
+      "description": "Anime Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.1GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/CuteYukiMix_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, cute, white hair,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,"
+      }
+    },
+    {
+      "id": "cuteyukimixcpu",
+      "name": "CuteYukiMix",
+      "descriptionResKey": "cuteyukimix_description",
+      "description": "Anime Stable Diffusion 1.5 model (CPU/GPU).",
+      "backendType": "sd15cpu",
+      "generationSize": 512,
+      "approximateSize": "1.2GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-mnn/resolve/main/CuteYukiMix.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, cute, white hair,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, 2girl, long fingers, disconnected limbs,"
+      }
+    },
+    {
+      "id": "chilloutmixcpu",
+      "name": "ChilloutMix",
+      "descriptionResKey": "chilloutmix_description",
+      "description": "Photorealistic portrait Stable Diffusion 1.5 model (CPU/GPU).",
+      "backendType": "sd15cpu",
+      "generationSize": 512,
+      "approximateSize": "1.2GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-mnn/resolve/main/ChilloutMix.zip",
+      "defaults": {
+        "prompt": "RAW photo, best quality, realistic, photo-realistic, masterpiece, 1girl, upper body, facing front, portrait, white shirt",
+        "negativePrompt": "paintings, cartoon, anime, lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, skin spots, acnes, skin blemishes"
+      }
+    },
+    {
+      "id": "chilloutmix",
+      "name": "ChilloutMix",
+      "descriptionResKey": "chilloutmix_description",
+      "description": "Photorealistic portrait Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.1GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/ChilloutMix_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "RAW photo, best quality, realistic, photo-realistic, masterpiece, 1girl, upper body, facing front, portrait, white shirt",
+        "negativePrompt": "paintings, cartoon, anime, lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, skin spots, acnes, skin blemishes"
+      }
+    }
+  ],
+  "upscalers": [
+    {
+      "id": "upscaler_anime",
+      "nameResKey": "upscaler_anime",
+      "name": "Anime 4x",
+      "descriptionResKey": "upscaler_anime_desc",
+      "description": "Real-ESRGAN x4plus Anime 6B",
+      "backendType": "upscaler",
+      "fileUri": "xororz/upscaler/resolve/main/realesrgan_x4plus_anime_6b/upscaler_{chipset}.bin",
+      "fileName": "upscaler.bin"
+    },
+    {
+      "id": "upscaler_realistic",
+      "nameResKey": "upscaler_realistic",
+      "name": "Realistic 4x",
+      "descriptionResKey": "upscaler_realistic_desc",
+      "description": "4x UltraSharp V2 Lite",
+      "backendType": "upscaler",
+      "fileUri": "xororz/upscaler/resolve/main/4x_UltraSharpV2_Lite/upscaler_{chipset}.bin",
+      "fileName": "upscaler.bin"
+    }
+  ]
+}
