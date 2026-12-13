@@ -3,7 +3,9 @@ package io.github.xororz.localdream.data
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -421,14 +423,23 @@ data class Model(
             else -> ""
         }
 
-        // Upscalers store a single raw weight file; existence must match what
-        // performUpscale() actually loads, not just a non-empty directory.
+        // Upscalers store a single raw weight file (QNN .bin or MNN .mnn);
+        // existence must match what performUpscale() actually loads, not just a
+        // non-empty directory.
         const val UPSCALER_FILE_NAME = "upscaler.bin"
+        const val UPSCALER_MNN_FILE_NAME = "upscaler.mnn"
+        const val CUSTOM_UPSCALER_ID_PREFIX = "upscaler_custom_"
 
-        fun isUpscalerDownloaded(context: Context, upscalerId: String): Boolean {
-            val file = File(File(getModelsDir(context), upscalerId), UPSCALER_FILE_NAME)
-            return file.exists() && file.length() > 0
+        fun resolveUpscalerFile(context: Context, upscalerId: String): File? {
+            val dir = File(getModelsDir(context), upscalerId)
+            val bin = File(dir, UPSCALER_FILE_NAME)
+            if (bin.isFile && bin.length() > 0L) return bin
+            val mnn = File(dir, UPSCALER_MNN_FILE_NAME)
+            if (mnn.isFile && mnn.length() > 0L) return mnn
+            return null
         }
+
+        fun isUpscalerDownloaded(context: Context, upscalerId: String): Boolean = resolveUpscalerFile(context, upscalerId) != null
     }
 }
 
@@ -440,8 +451,13 @@ data class UpscalerModel(
     val baseUrl: String,
     val fileUri: String,
     val isDownloaded: Boolean = false,
+    val isCustom: Boolean = false,
+    val fileName: String = Model.UPSCALER_FILE_NAME,
 ) {
+    val isMnn: Boolean get() = fileName.endsWith(".mnn", ignoreCase = true)
+
     fun startDownload(context: Context) {
+        if (isCustom || fileUri.isEmpty()) return
         val intent = Intent(context, ModelDownloadService::class.java).apply {
             action = ModelDownloadService.ACTION_START_DOWNLOAD
             putExtra(ModelDownloadService.EXTRA_MODEL_ID, id)
@@ -478,10 +494,40 @@ class UpscalerRepository private constructor(private val context: Context) {
         val soc = getDeviceSoc()
         val suffix = Model.getChipsetSuffix(soc) ?: "min"
 
-        return listOf(
+        val builtIns = listOf(
             createAnimeUpscaler(baseUrl, suffix),
             createRealisticUpscaler(baseUrl, suffix),
         )
+        return builtIns + scanCustomUpscalers()
+    }
+
+    private fun scanCustomUpscalers(): List<UpscalerModel> {
+        val modelsDir = Model.getModelsDir(context)
+        if (!modelsDir.isDirectory) return emptyList()
+        val result = mutableListOf<UpscalerModel>()
+        modelsDir.listFiles()?.forEach { dir ->
+            if (!dir.isDirectory) return@forEach
+            val id = dir.name
+            if (id in BUILT_IN_UPSCALER_IDS) return@forEach
+            val weightFile = Model.resolveUpscalerFile(context, id) ?: return@forEach
+            val displayName = id.removePrefix(Model.CUSTOM_UPSCALER_ID_PREFIX).ifBlank { id }
+            val backendTag = if (weightFile.name.endsWith(".mnn", ignoreCase = true)) {
+                "MNN (CPU/GPU)"
+            } else {
+                "QNN (NPU)"
+            }
+            result += UpscalerModel(
+                id = id,
+                name = displayName,
+                description = backendTag,
+                baseUrl = "",
+                fileUri = "",
+                isDownloaded = true,
+                isCustom = true,
+                fileName = weightFile.name,
+            )
+        }
+        return result.sortedBy { it.name.lowercase() }
     }
 
     private fun createAnimeUpscaler(baseUrl: String, suffix: String): UpscalerModel {
@@ -522,11 +568,69 @@ class UpscalerRepository private constructor(private val context: Context) {
     // ModelRepository.refreshAllModels(); the singleton otherwise caches the
     // URL captured at first ensureLoaded().
     suspend fun refreshBaseUrl() {
+        refreshAll()
+    }
+
+    suspend fun refreshAll() {
         refreshMutex.withLock {
-            if (!isLoaded) return
             val baseUrl = generationPreferences.getBaseUrl()
             upscalers = withContext(Dispatchers.IO) { initializeUpscalers(baseUrl) }
+            isLoaded = true
         }
+    }
+
+    suspend fun importCustomUpscaler(uri: Uri): Result<UpscalerModel> = withContext(Dispatchers.IO) {
+        runCatching {
+            val rawName = context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
+            } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "custom_upscaler.mnn"
+
+            val lower = rawName.lowercase()
+            val targetFileName = when {
+                lower.endsWith(".mnn") -> Model.UPSCALER_MNN_FILE_NAME
+                lower.endsWith(".bin") -> Model.UPSCALER_FILE_NAME
+                else -> throw IllegalArgumentException("Only .mnn or .bin upscaler files are supported")
+            }
+
+            val stem = rawName.substringBeforeLast('.')
+                .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
+                .trim('_')
+                .ifBlank { "upscaler_${System.currentTimeMillis()}" }
+            val modelsDir = Model.getModelsDir(context)
+            var candidateId = Model.CUSTOM_UPSCALER_ID_PREFIX + stem
+            var suffixIndex = 2
+            while (File(modelsDir, candidateId).exists()) {
+                candidateId = "${Model.CUSTOM_UPSCALER_ID_PREFIX}${stem}_$suffixIndex"
+                suffixIndex++
+            }
+
+            val targetDir = File(modelsDir, candidateId).apply { mkdirs() }
+            val targetFile = File(targetDir, targetFileName)
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    targetFile.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw IllegalStateException("Cannot open selected upscaler file")
+                if (targetFile.length() <= 0L) {
+                    throw IllegalStateException("Selected upscaler file is empty")
+                }
+            } catch (e: Exception) {
+                targetDir.deleteRecursively()
+                throw e
+            }
+
+            refreshAll()
+            upscalers.first { it.id == candidateId }
+        }
+    }
+
+    suspend fun deleteUpscaler(upscalerId: String): Boolean = withContext(Dispatchers.IO) {
+        val dir = File(Model.getModelsDir(context), upscalerId)
+        val deleted = !dir.exists() || dir.deleteRecursively()
+        if (deleted) {
+            refreshAll()
+        }
+        deleted
     }
 
     suspend fun refreshUpscalerState(upscalerId: String) {
@@ -535,8 +639,11 @@ class UpscalerRepository private constructor(private val context: Context) {
             upscalers = withContext(Dispatchers.IO) {
                 current.map { upscaler ->
                     if (upscaler.id == upscalerId) {
-                        val isDownloaded = Model.isUpscalerDownloaded(context, upscaler.id)
-                        upscaler.copy(isDownloaded = isDownloaded)
+                        val weightFile = Model.resolveUpscalerFile(context, upscaler.id)
+                        upscaler.copy(
+                            isDownloaded = weightFile != null,
+                            fileName = weightFile?.name ?: upscaler.fileName,
+                        )
                     } else {
                         upscaler
                     }
@@ -546,6 +653,8 @@ class UpscalerRepository private constructor(private val context: Context) {
     }
 
     companion object {
+        val BUILT_IN_UPSCALER_IDS = setOf("upscaler_anime", "upscaler_realistic")
+
         @SuppressLint("StaticFieldLeak")
         @Volatile
         private var instance: UpscalerRepository? = null

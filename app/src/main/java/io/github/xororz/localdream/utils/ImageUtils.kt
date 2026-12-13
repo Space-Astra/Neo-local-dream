@@ -162,11 +162,8 @@ suspend fun performUpscale(
     val totalStartTime = System.currentTimeMillis()
 
     val upscalerPath = remoteUpscalerPath ?: run {
-        val upscalerFile =
-            File(File(Model.getModelsDir(context), upscalerId), Model.UPSCALER_FILE_NAME)
-        if (!upscalerFile.exists()) {
-            throw Exception("Upscaler model file not found: ${upscalerFile.absolutePath}")
-        }
+        val upscalerFile = Model.resolveUpscalerFile(context, upscalerId)
+            ?: throw Exception("Upscaler model file not found for: $upscalerId")
         upscalerFile.absolutePath
     }
 

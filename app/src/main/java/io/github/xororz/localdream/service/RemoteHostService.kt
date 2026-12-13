@@ -25,7 +25,6 @@ import io.github.xororz.localdream.remote.RemoteModelDefaults
 import io.github.xororz.localdream.remote.RemoteModelInfo
 import io.github.xororz.localdream.remote.RemoteProtocol
 import io.github.xororz.localdream.remote.RemoteUpscalerInfo
-import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -312,8 +311,7 @@ class RemoteHostService : Service() {
     // native /upscale endpoint expects in X-Upscaler-Path. The controller
     // echoes the path back when it requests a remote upscale.
     private fun installedUpscalers(context: Context): List<RemoteUpscalerInfo> = UPSCALER_IDS.mapNotNull { id ->
-        if (!Model.isUpscalerDownloaded(context, id)) return@mapNotNull null
-        val file = File(File(Model.getModelsDir(context), id), Model.UPSCALER_FILE_NAME)
+        val file = Model.resolveUpscalerFile(context, id) ?: return@mapNotNull null
         RemoteUpscalerInfo(id = id, path = file.absolutePath)
     }
 
