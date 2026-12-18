@@ -76,7 +76,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -89,7 +88,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -119,7 +117,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -168,9 +165,12 @@ import io.github.xororz.localdream.ui.components.ImportParametersDialog
 import io.github.xororz.localdream.ui.components.OverlayIconButton
 import io.github.xororz.localdream.ui.components.ReproduceParametersDialog
 import io.github.xororz.localdream.ui.components.ShareParamsFlow
-import io.github.xororz.localdream.ui.components.SmoothLinearWavyProgressIndicator
 import io.github.xororz.localdream.ui.components.ZoomableImageOverlay
 import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
+import io.github.xororz.localdream.ui.screens.modelrun.GenerationBatchRequest
+import io.github.xororz.localdream.ui.screens.modelrun.GenerationBatchRunner
+import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressCard
+import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressUiState
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
 import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
@@ -178,10 +178,10 @@ import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
 import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.modelrun.UltrafixGuidanceDialog
 import io.github.xororz.localdream.ui.screens.modelrun.buildPresetApplication
-import io.github.xororz.localdream.ui.screens.modelrun.estimateRemainingMillis
+import io.github.xororz.localdream.ui.screens.modelrun.effectiveBatchCount
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
-import io.github.xororz.localdream.ui.screens.modelrun.formatShortDuration
 import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
+import io.github.xororz.localdream.ui.screens.modelrun.toServiceExtras
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.ImportedParams
 import io.github.xororz.localdream.utils.LogCapture
@@ -2508,8 +2508,7 @@ fun ModelRunScreen(
                                 )
 
                                 // If seed is set, only generate once regardless of batch count
-                                val actualBatchCount =
-                                    if (seed.isNotBlank()) 1 else batchCounts
+                                val actualBatchCount = effectiveBatchCount(seed, batchCounts)
 
                                 batchGenerationJob = coroutineScope.launch {
                                     // Freeze the selected reference set for the
@@ -2523,7 +2522,8 @@ fun ModelRunScreen(
                                         } else {
                                             emptyList()
                                         }
-                                    if (editReferencePayloads.isNotEmpty()) {
+                                    val hasReferenceImages = editReferencePayloads.isNotEmpty()
+                                    if (hasReferenceImages) {
                                         withContext(Dispatchers.IO) {
                                             val json = JSONArray()
                                             editReferencePayloads.forEach { json.put(it) }
@@ -2531,123 +2531,94 @@ fun ModelRunScreen(
                                                 .writeText(json.toString())
                                         }
                                     }
-                                    for (i in 0 until actualBatchCount) {
-                                        currentBatchIndex = i + 1
-                                        Log.d(
-                                            "ModelRunScreen",
-                                            "preparing batch $i",
-                                        )
-
-                                        // Update generationParamsTmp to reflect current parameters
-                                        // This allows parameters to be changed during batch execution
-                                        generationParamsTmp = GenerationParameters(
-                                            steps = steps.roundToInt(),
-                                            cfg = cfg,
-                                            seed = 0,
-                                            prompt = promptField.text,
-                                            negativePrompt = negativePromptField.text,
-                                            generationTime = "",
-                                            width = currentWidth,
-                                            height = currentHeight,
-                                            runOnCpu = model?.runOnCpu ?: false,
-                                            denoiseStrength = denoiseStrength,
-                                            useOpenCL = useOpenCL,
-                                            scheduler = scheduler,
-                                        )
-
-                                        val batchIntent = Intent(
-                                            context,
-                                            BackgroundGenerationService::class.java,
-                                        ).apply {
-                                            putExtra("prompt", promptField.text)
-                                            putExtra(
-                                                "negative_prompt",
-                                                negativePromptField.text,
-                                            )
-                                            putExtra("steps", steps.roundToInt())
-                                            putExtra("cfg", cfg)
-                                            seed.toLongOrNull()
-                                                ?.let { putExtra("seed", it) }
-                                            putExtra("width", currentWidth)
-                                            putExtra("height", currentHeight)
-                                            // Backend now crops progress previews to the
-                                            // visible target rectangle, so the service must
-                                            // decode each preview with the effective dims
-                                            // (target_w/h), not the 1024 canvas size.
-                                            putExtra("effective_width", effectiveWidth)
-                                            putExtra("effective_height", effectiveHeight)
-                                            putExtra(
-                                                "denoise_strength",
-                                                denoiseStrength,
-                                            )
-                                            putExtra("use_opencl", useOpenCL)
-                                            putExtra("scheduler", scheduler)
-                                            putExtra("aspect_ratio", aspectRatio)
-                                            putExtra("batch_index", i)
-                                            putExtra("backend_host", backendHost)
-                                            if (editReferencePayloads.isNotEmpty()) {
-                                                putExtra("has_reference_images", true)
+                                    val runner = GenerationBatchRunner(
+                                        startBatch = { request, index ->
+                                            val batchIntent = Intent(
+                                                context,
+                                                BackgroundGenerationService::class.java,
+                                            ).apply {
+                                                request.toServiceExtras(index, backendHost)
+                                                    .forEach { (key, value) ->
+                                                        when (value) {
+                                                            is Int -> putExtra(key, value)
+                                                            is Long -> putExtra(key, value)
+                                                            is Float -> putExtra(key, value)
+                                                            is Boolean -> putExtra(key, value)
+                                                            is String -> putExtra(key, value)
+                                                            else -> Unit
+                                                        }
+                                                    }
                                             }
-                                            if (selectedImageUri != null && base64EncodeDone) {
-                                                putExtra("has_image", true)
-                                                if (isInpaintMode && maskBitmap != null) {
-                                                    putExtra("has_mask", true)
+                                            context.startForegroundService(batchIntent)
+                                        },
+                                        awaitTerminal = {
+                                            BackgroundGenerationService.generationState
+                                                .first { state ->
+                                                    state is GenerationState.Complete ||
+                                                        state is GenerationState.Error
                                                 }
+                                        },
+                                        awaitServiceStopped = {
+                                            withTimeoutOrNull(5000L) {
+                                                BackgroundGenerationService.isServiceRunning
+                                                    .first { !it }
                                             }
-                                        }
-
-                                        Log.d(
-                                            "ModelRunScreen",
-                                            "start service - batch $i",
-                                        )
-
-                                        context.startForegroundService(batchIntent)
-                                        Log.d(
-                                            "ModelRunScreen",
-                                            "start service sent - batch $i",
-                                        )
-
-                                        BackgroundGenerationService.generationState
-                                            .first { state ->
-                                                state is GenerationState.Complete ||
-                                                    state is GenerationState.Error
-                                            }
-
-                                        Log.d(
-                                            "ModelRunScreen",
-                                            "batch $i completed, waiting for service to stop",
-                                        )
-
-                                        // Wait for service to actually stop
-                                        val waitStartTime =
-                                            System.currentTimeMillis()
-                                        val stopped = withTimeoutOrNull(5000L) {
-                                            BackgroundGenerationService.isServiceRunning
-                                                .first { !it }
-                                        }
-                                        if (stopped == null) {
-                                            Log.w(
-                                                "ModelRunScreen",
-                                                "Timeout waiting for service to stop",
+                                        },
+                                        resetServiceState = {
+                                            BackgroundGenerationService.resetState()
+                                        },
+                                    )
+                                    runner.run(
+                                        count = actualBatchCount,
+                                        requestProvider = {
+                                            GenerationBatchRequest(
+                                                prompt = promptField.text,
+                                                negativePrompt = negativePromptField.text,
+                                                steps = steps.roundToInt(),
+                                                cfg = cfg,
+                                                seed = seed.toLongOrNull(),
+                                                width = currentWidth,
+                                                height = currentHeight,
+                                                effectiveWidth = effectiveWidth,
+                                                effectiveHeight = effectiveHeight,
+                                                denoiseStrength = denoiseStrength,
+                                                useOpenCl = useOpenCL,
+                                                scheduler = scheduler,
+                                                aspectRatio = aspectRatio,
+                                                hasReferenceImages = hasReferenceImages,
+                                                hasImage = selectedImageUri != null &&
+                                                    base64EncodeDone,
+                                                hasMask = isInpaintMode && maskBitmap != null,
                                             )
-                                        }
-
-                                        Log.d(
-                                            "ModelRunScreen",
-                                            "service stopped, wait time: ${System.currentTimeMillis() - waitStartTime}ms",
-                                        )
-
-                                        BackgroundGenerationService.resetState()
-                                        Log.d(
-                                            "ModelRunScreen",
-                                            "service state reset, ready for next batch",
-                                        )
-                                    }
-                                    currentBatchIndex = 0
-                                    isRunning = false
-                                    Log.d(
-                                        "ModelRunScreen",
-                                        "all batches completed, isRunning set to false",
+                                        },
+                                        onBatchStart = { batchNumber ->
+                                            currentBatchIndex = batchNumber
+                                            // Refresh the recorded params every
+                                            // iteration so edits made during the
+                                            // batch apply to the next image.
+                                            generationParamsTmp = GenerationParameters(
+                                                steps = steps.roundToInt(),
+                                                cfg = cfg,
+                                                seed = 0,
+                                                prompt = promptField.text,
+                                                negativePrompt = negativePromptField.text,
+                                                generationTime = "",
+                                                width = currentWidth,
+                                                height = currentHeight,
+                                                runOnCpu = model?.runOnCpu ?: false,
+                                                denoiseStrength = denoiseStrength,
+                                                useOpenCL = useOpenCL,
+                                                scheduler = scheduler,
+                                            )
+                                        },
+                                        onFinished = {
+                                            currentBatchIndex = 0
+                                            isRunning = false
+                                            Log.d(
+                                                "ModelRunScreen",
+                                                "batch finished or interrupted, isRunning reset",
+                                            )
+                                        },
                                     )
                                 }
                             },
@@ -2721,105 +2692,18 @@ fun ModelRunScreen(
                     }
                 }
             }
-            AnimatedVisibility(
-                visible = isRunning,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    val startTime = generationStartTime
-                    val remainingMillis = if (startTime != null && progressClockMillis > startTime) {
-                        estimateRemainingMillis(progressClockMillis - startTime, progress)
-                    } else {
-                        null
-                    }
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = if (currentBatchIndex > 0) {
-                                    "${
-                                        stringResource(
-                                            R.string.generating,
-                                        )
-                                    } ($currentBatchIndex/$batchCounts)…"
-                                } else {
-                                    stringResource(
-                                        R.string.generating,
-                                    )
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            FilledTonalButton(
-                                onClick = { interruptGeneration() },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Stop,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.stop_generation))
-                            }
-                        }
-                        SmoothLinearWavyProgressIndicator(
-                            progress = progress,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "${(progress * 100).toInt()}%",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                text = if (remainingMillis != null) {
-                                    stringResource(
-                                        R.string.generation_eta,
-                                        formatShortDuration(remainingMillis),
-                                    )
-                                } else {
-                                    stringResource(R.string.generation_eta_calculating)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        intermediateBitmap?.let { bitmap ->
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Card(
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f),
-                            ) {
-                                Image(
-                                    bitmap = bitmap.asImageBitmap(),
-                                    contentDescription = "Generation Preview",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
+            GenerationProgressCard(
+                state = GenerationProgressUiState(
+                    visible = isRunning,
+                    progress = progress,
+                    currentBatchIndex = currentBatchIndex,
+                    batchCount = batchCounts,
+                    startedAtMillis = generationStartTime,
+                    clockMillis = progressClockMillis,
+                ),
+                intermediatePreview = intermediateBitmap,
+                onStop = { interruptGeneration() },
+            )
             AnimatedVisibility(
                 visible = (selectedImageUri != null && base64EncodeDone) ||
                     editReferenceImages.isNotEmpty() || editReferencesLoading,
