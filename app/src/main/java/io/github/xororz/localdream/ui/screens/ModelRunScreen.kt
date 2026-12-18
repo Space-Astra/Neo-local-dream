@@ -24,17 +24,13 @@ import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,11 +40,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -56,31 +50,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -93,9 +78,6 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SmallFloatingActionButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -117,7 +99,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
@@ -133,8 +114,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import androidx.paging.compose.collectAsLazyPagingItems
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
 import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.data.GenerationDefaults
@@ -165,22 +144,24 @@ import io.github.xororz.localdream.ui.components.OverlayIconButton
 import io.github.xororz.localdream.ui.components.ReproduceParametersDialog
 import io.github.xororz.localdream.ui.components.ShareParamsFlow
 import io.github.xororz.localdream.ui.components.ZoomableImageOverlay
+import io.github.xororz.localdream.ui.screens.modelrun.EditReferenceSelection
 import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationBatchRequest
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationBatchRunner
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationErrorBanner
+import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterState
+import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressCard
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressUiState
 import io.github.xororz.localdream.ui.screens.modelrun.ModelLoadingBanner
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
 import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
+import io.github.xororz.localdream.ui.screens.modelrun.PromptReferenceStrip
 import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
 import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
+import io.github.xororz.localdream.ui.screens.modelrun.UltrafixConfirmDialog
 import io.github.xororz.localdream.ui.screens.modelrun.UltrafixGuidanceDialog
-import io.github.xororz.localdream.ui.screens.modelrun.buildImportedParamsUpdate
-import io.github.xororz.localdream.ui.screens.modelrun.buildPresetApplication
-import io.github.xororz.localdream.ui.screens.modelrun.buildReproduceParameterUpdate
 import io.github.xororz.localdream.ui.screens.modelrun.canStartGeneration
 import io.github.xororz.localdream.ui.screens.modelrun.effectiveBatchCount
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
@@ -211,12 +192,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
-
-private data class EditReferenceSelection(
-    val uri: Uri,
-    val bitmap: Bitmap,
-    val base64: String,
-)
 
 @SuppressLint("DefaultLocale")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -378,14 +353,6 @@ fun ModelRunScreen(
             ),
         )
     }
-    var cfg by remember { mutableFloatStateOf(GenerationDefaults.GLOBAL.cfg) }
-    var steps by remember { mutableFloatStateOf(GenerationDefaults.GLOBAL.steps) }
-    var seed by remember { mutableStateOf(GenerationDefaults.GLOBAL.seed) }
-    var denoiseStrength by remember { mutableFloatStateOf(GenerationDefaults.GLOBAL.denoiseStrength) }
-    var useOpenCL by remember { mutableStateOf(false) }
-    var batchCounts by remember { mutableIntStateOf(GenerationDefaults.GLOBAL.batchCounts) }
-    var scheduler by remember { mutableStateOf(GenerationDefaults.GLOBAL.scheduler) }
-    var aspectRatio by remember { mutableStateOf(GenerationDefaults.GLOBAL.aspectRatio) }
     var showCustomAspectRatioDialog by remember { mutableStateOf(false) }
     var currentBatchIndex by remember { mutableIntStateOf(0) }
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
@@ -455,24 +422,6 @@ fun ModelRunScreen(
         }
     }
 
-    var currentWidth by remember {
-        mutableIntStateOf(
-            defaultGenerationSize(
-                model?.usesFixedCanvas == true,
-                model?.runOnCpu == true,
-                model?.isDit == true,
-            ),
-        )
-    }
-    var currentHeight by remember {
-        mutableIntStateOf(
-            defaultGenerationSize(
-                model?.usesFixedCanvas == true,
-                model?.runOnCpu == true,
-                model?.isDit == true,
-            ),
-        )
-    }
     var availableResolutions by remember { mutableStateOf<List<Resolution>>(emptyList()) }
     var showResolutionChangeDialog by remember { mutableStateOf(false) }
     var pendingResolution by remember { mutableStateOf<Resolution?>(null) }
@@ -549,6 +498,70 @@ fun ModelRunScreen(
     promptField.autocompleteAvailable = tagAutocompleteAvailable
     negativePromptField.autocompleteAvailable = tagAutocompleteAvailable
 
+    // Prompt-page generation parameters belong to this holder. The local
+    // delegates below are thin Compose bridges so the many existing prompt-page
+    // read sites keep working; every write that needs normalization or
+    // persistence goes through the holder's methods.
+    val parameterState = remember(modelId) {
+        val initialSize = defaultGenerationSize(
+            model?.usesFixedCanvas == true,
+            model?.runOnCpu == true,
+            model?.isDit == true,
+        )
+        GenerationParameterStateHolder(
+            scope = scope,
+            persistAllFields = { snapshot ->
+                generationPreferences.saveAllFields(
+                    modelId = modelId,
+                    prompt = snapshot.prompt,
+                    negativePrompt = snapshot.negativePrompt,
+                    steps = snapshot.steps,
+                    cfg = snapshot.cfg,
+                    seed = snapshot.seed,
+                    width = snapshot.width,
+                    height = snapshot.height,
+                    denoiseStrength = snapshot.denoiseStrength,
+                    useOpenCL = snapshot.useOpenCl,
+                    batchCounts = snapshot.batchCounts,
+                    scheduler = snapshot.scheduler,
+                    aspectRatio = snapshot.aspectRatio,
+                )
+            },
+            initial = GenerationParameterState(
+                width = initialSize,
+                height = initialSize,
+            ),
+            promptText = { promptField.text },
+            negativePromptText = { negativePromptField.text },
+            replacePrompt = { promptField.replaceText(it) },
+            replaceNegativePrompt = { negativePromptField.replaceText(it) },
+            persistUltrafix = { ultrafix ->
+                generationPreferences.saveUltrafixParams(
+                    modelId,
+                    ultrafix.steps,
+                    ultrafix.denoiseSteps,
+                    ultrafix.qualityDenoise,
+                )
+            },
+            persistResolution = { width, height ->
+                generationPreferences.saveResolution(modelId, width, height)
+            },
+        )
+    }
+    val steps by parameterState.stepsState
+    val cfg by parameterState.cfgState
+    val seed by parameterState.seedState
+    val denoiseStrength by parameterState.denoiseStrengthState
+    val useOpenCL by parameterState.useOpenClState
+    val batchCounts by parameterState.batchCountsState
+    val scheduler by parameterState.schedulerState
+    val aspectRatio by parameterState.aspectRatioState
+    val currentWidth by parameterState.widthState
+    val currentHeight by parameterState.heightState
+    val ultrafixSteps by parameterState.ultrafixStepsState
+    val ultrafixDenoiseSteps by parameterState.ultrafixDenoiseStepsState
+    val ultrafixQualityDenoise by parameterState.ultrafixQualityDenoiseState
+
     LaunchedEffect(promptField.isFocused, negativePromptField.isFocused) {
         if (!promptField.isFocused && !negativePromptField.isFocused) return@LaunchedEffect
         val names = withContext(Dispatchers.IO) {
@@ -606,7 +619,6 @@ fun ModelRunScreen(
             ?: flowOf(null)
     }.collectAsState(initial = null)
 
-    var saveAllJob: Job? by remember { mutableStateOf(null) }
     var batchGenerationJob: Job? by remember { mutableStateOf(null) }
 
     // Upscaler related states
@@ -621,28 +633,12 @@ fun ModelRunScreen(
     var showUltrafixGuidanceDialog by remember { mutableStateOf(false) }
     var pendingUltrafix by remember { mutableStateOf(false) }
     var isUltrafixPreparing by remember { mutableStateOf(false) }
-    // UltraFix runs with its own steps/denoise (defaults 10 / 0.4), persisted
-    // globally and kept independent of the main generation params so tweaking
-    // them in the UltraFix dialog never touches the prompt-page settings.
-    var ultrafixSteps by remember { mutableFloatStateOf(GenerationDefaults.GLOBAL.ultrafixSteps) }
-    // Denoise is controlled as a step count (0..min(10, steps)); the backend
-    // strength is derived from it at run time.
-    var ultrafixDenoiseSteps by remember {
-        mutableIntStateOf(GenerationDefaults.GLOBAL.ultrafixDenoiseSteps)
-    }
-    // On (default): UltraFix runs on neutral quality tags instead of the
-    // prompt-page prompt. Off: uses the prompt-page prompt (legacy behavior).
-    var ultrafixQualityDenoise by remember {
-        mutableStateOf(GenerationDefaults.GLOBAL.ultrafixQualityDenoise)
-    }
-    var ultrafixSaveJob: Job? by remember { mutableStateOf(null) }
     LaunchedEffect(Unit) {
-        ultrafixSteps = generationPreferences.observeUltrafixSteps(modelId).first()
-        val maxDenoiseSteps =
-            minOf(GenerationDefaults.ULTRAFIX_DENOISE_STEPS_MAX, ultrafixSteps.roundToInt())
-        ultrafixDenoiseSteps =
-            generationPreferences.observeUltrafixDenoiseSteps(modelId).first().coerceIn(0, maxDenoiseSteps)
-        ultrafixQualityDenoise = generationPreferences.observeUltrafixQualityDenoise(modelId).first()
+        parameterState.applyLoadedUltrafixPreferences(
+            steps = generationPreferences.observeUltrafixSteps(modelId).first(),
+            denoiseSteps = generationPreferences.observeUltrafixDenoiseSteps(modelId).first(),
+            qualityDenoise = generationPreferences.observeUltrafixQualityDenoise(modelId).first(),
+        )
     }
     val upscalerRepository = remember { UpscalerRepository.getInstance(context) }
     val upscalerPreferences =
@@ -682,55 +678,16 @@ fun ModelRunScreen(
     }
 
     fun saveAllFields() {
-        saveAllJob?.cancel()
-        saveAllJob = scope.launch(Dispatchers.IO) {
-            delay(1000)
-            generationPreferences.saveAllFields(
-                modelId = modelId,
-                prompt = promptField.text,
-                negativePrompt = negativePromptField.text,
-                steps = steps,
-                cfg = cfg,
-                seed = seed,
-                width = currentWidth,
-                height = currentHeight,
-                denoiseStrength = denoiseStrength,
-                useOpenCL = useOpenCL,
-                batchCounts = batchCounts,
-                scheduler = scheduler,
-                aspectRatio = aspectRatio,
-            )
-        }
+        parameterState.saveAllFields()
     }
 
     fun applyPreset(preset: GenerationPresetEntity) {
-        val applied = buildPresetApplication(preset)
-        applied.prompt?.let { promptField.replaceText(it) }
-        applied.negativePrompt?.let { negativePromptField.replaceText(it) }
-        applied.steps?.let { steps = it }
-        applied.cfg?.let { cfg = it }
-        applied.seed?.let { seed = it }
-        applied.scheduler?.let { scheduler = it }
-        applied.denoiseStrength?.let { denoiseStrength = it }
-        saveAllFields()
+        parameterState.applyPreset(preset)
         Toast.makeText(
             context,
             context.getString(R.string.run_preset_applied, preset.name),
             Toast.LENGTH_SHORT,
         ).show()
-    }
-
-    fun saveUltrafixParams() {
-        ultrafixSaveJob?.cancel()
-        ultrafixSaveJob = scope.launch(Dispatchers.IO) {
-            delay(500)
-            generationPreferences.saveUltrafixParams(
-                modelId,
-                ultrafixSteps,
-                ultrafixDenoiseSteps,
-                ultrafixQualityDenoise,
-            )
-        }
     }
 
     /**
@@ -740,95 +697,34 @@ fun ModelRunScreen(
      * (their denoise is stored as a strength but edited as a step count).
      */
     fun applyReproducedParams(params: GenerationParameters, selectedFields: Set<ParamShareField>) {
-        val update = buildReproduceParameterUpdate(
+        val aspectRatioChanged = parameterState.applyReproducedParams(
             params = params,
             selectedFields = selectedFields,
             isFixedCanvas = model?.usesFixedCanvas == true,
             useImg2img = useImg2img,
-            currentAspectRatio = aspectRatio,
-            currentUltrafixDenoiseSteps = ultrafixDenoiseSteps,
         )
-        update.prompt?.let { promptField.replaceText(it) }
-        update.negativePrompt?.let { negativePromptField.replaceText(it) }
-        update.steps?.let { steps = it }
-        update.cfg?.let { cfg = it }
-        update.seed?.let { seed = it }
-        update.scheduler?.let { scheduler = it }
-        update.denoiseStrength?.let { denoiseStrength = it }
-        update.ultrafixSteps?.let { ultrafixSteps = it }
-        update.ultrafixDenoiseSteps?.let { ultrafixDenoiseSteps = it }
-        update.aspectRatio?.let {
-            aspectRatio = it
+        if (aspectRatioChanged) {
             clearImg2imgState()
         }
-        if (update.needSaveUltrafixParams) {
-            saveUltrafixParams()
-        }
-        saveAllFields()
     }
-    val onStepsChange = remember {
-        { value: Float ->
-            steps = value
-            saveAllFields()
-        }
-    }
-    val onCfgChange = remember {
-        { value: Float ->
-            cfg = value
-            saveAllFields()
-        }
-    }
-    val onSizeChange = remember {
-        { value: Float ->
-            val rounded = (value / 64).roundToInt() * 64
-            val newSize = rounded.coerceIn(128, 512)
-            currentWidth = newSize
-            currentHeight = newSize
-            saveAllFields()
-        }
-    }
+
+    val onStepsChange: (Float) -> Unit = parameterState::onStepsChange
+    val onCfgChange: (Float) -> Unit = parameterState::onCfgChange
+    val onSizeChange: (Float) -> Unit = parameterState::onSizeChange
     // DiT models take the requested size directly, so width and height are two
     // plain controls; aspectRatio is kept in step for the img2img crop and for
     // whatever reads it back from history.
-    val onDitWidthChange = remember {
-        { value: Float ->
-            currentWidth = snapDitSize(value)
-            aspectRatio = inferAspectRatioString(currentWidth, currentHeight)
-            saveAllFields()
-        }
-    }
-    val onDitHeightChange = remember {
-        { value: Float ->
-            currentHeight = snapDitSize(value)
-            aspectRatio = inferAspectRatioString(currentWidth, currentHeight)
-            saveAllFields()
-        }
-    }
-    val onDenoiseStrengthChange =
-        remember {
-            { value: Float ->
-                denoiseStrength = value
-                saveAllFields()
-            }
-        }
-    val onSeedChange = remember {
-        { value: String ->
-            seed = value
-            saveAllFields()
-        }
-    }
+    val onDitWidthChange: (Float) -> Unit = parameterState::onDitWidthChange
+    val onDitHeightChange: (Float) -> Unit = parameterState::onDitHeightChange
+    val onDenoiseStrengthChange: (Float) -> Unit = parameterState::onDenoiseStrengthChange
+    val onSeedChange: (String) -> Unit = parameterState::onSeedChange
     promptField.onTextCommitted = { saveAllFields() }
     negativePromptField.onTextCommitted = { saveAllFields() }
 
     PromptTokenCountEffect(promptField, backendReady = backendReady, backendHost = backendHost)
     PromptTokenCountEffect(negativePromptField, backendReady = backendReady, backendHost = backendHost)
 
-    val onBatchCountsChange = remember {
-        { value: Float ->
-            batchCounts = value.roundToInt().coerceIn(1, 10)
-            saveAllFields()
-        }
-    }
+    val onBatchCountsChange: (Float) -> Unit = parameterState::onBatchCountsChange
 
     fun processSelectedImage(uri: Uri) {
         imageUriForCrop = uri
@@ -1442,7 +1338,7 @@ fun ModelRunScreen(
             coroutineScope.launch {
                 pagerState.scrollToPage(0)
             }
-            saveAllJob?.cancel()
+            parameterState.cancelPendingSaveAll()
             batchGenerationJob?.cancel()
         } catch (e: Exception) {
             Log.e("ModelRunScreen", "error", e)
@@ -1513,68 +1409,22 @@ fun ModelRunScreen(
     LaunchedEffect(modelId, model) {
         if (!hasInitialized && model != null) {
             val prefs = generationPreferences.getPreferences(modelId).first()
-            val isFirstRun = !prefs.hasSaved
-            val defaults = model.defaults
-
-            promptField.replaceText(if (isFirstRun) defaults.prompt else prefs.prompt)
-            negativePromptField.replaceText(
-                if (isFirstRun) defaults.negativePrompt else prefs.negativePrompt,
-            )
-
-            steps = if (isFirstRun) defaults.steps else prefs.steps
-            cfg = if (isFirstRun) defaults.cfg else prefs.cfg
-            seed = prefs.seed
-            denoiseStrength = if (isFirstRun) defaults.denoiseStrength else prefs.denoiseStrength
-            useOpenCL = prefs.useOpenCL
-            batchCounts = prefs.batchCounts
-            scheduler = if (isFirstRun) defaults.scheduler else prefs.scheduler
-            // Without img2img the backend has no VAE encoder, so a stored
-            // non-1:1 ratio would silently fall back to 1024x1024 anyway.
-            aspectRatio = if (useImg2img) prefs.aspectRatio else "1:1"
-
-            currentWidth = when {
-                model.usesFixedCanvas -> 1024
-
-                prefs.width == -1 -> defaultGenerationSize(
-                    usesFixedCanvas = false,
-                    runOnCpu = model.runOnCpu,
-                    isDit = model.isDit,
-                )
-
-                else -> if (model.isDit) snapDitSize(prefs.width.toFloat()) else prefs.width
-            }
-            currentHeight = when {
-                model.usesFixedCanvas -> 1024
-
-                prefs.height == -1 -> defaultGenerationSize(
-                    usesFixedCanvas = false,
-                    runOnCpu = model.runOnCpu,
-                    isDit = model.isDit,
-                )
-
-                else -> if (model.isDit) snapDitSize(prefs.height.toFloat()) else prefs.height
-            }
-
-            // Preferences are keyed by bare modelId and shared with a local
-            // model of the same id, so the saved resolution may be a patch
-            // the HOST doesn't have (e.g. 768 saved locally, host only has
-            // 512). Sending it would make the host silently fall back to 512
-            // while this screen still generates at 768 - shape mismatch.
-            if (isRemote && !model.usesFixedCanvas && !model.runOnCpu && !model.isDit) {
-                val allowed = listOf(Resolution(512, 512)) +
-                    remoteRepository.resolutionsFor(modelId)
-                if (allowed.none { it.width == currentWidth && it.height == currentHeight }) {
-                    currentWidth = 512
-                    currentHeight = 512
-                }
-            }
-
-            if (isFirstRun ||
-                (model.isDit && (prefs.width != currentWidth || prefs.height != currentHeight))
+            val allowedRemoteSizes = if (
+                isRemote && !model.usesFixedCanvas && !model.runOnCpu && !model.isDit
             ) {
-                saveAllFields()
+                listOf(Resolution(512, 512)) + remoteRepository.resolutionsFor(modelId)
+            } else {
+                null
             }
-
+            parameterState.applyInitialParameters(
+                prefs = prefs,
+                defaults = model.defaults,
+                usesFixedCanvas = model.usesFixedCanvas,
+                runOnCpu = model.runOnCpu,
+                isDit = model.isDit,
+                useImg2img = useImg2img,
+                allowedRemoteSizes = allowedRemoteSizes,
+            )
             hasInitialized = true
         }
     }
@@ -1674,8 +1524,7 @@ fun ModelRunScreen(
                 return@LaunchedEffect
             }
             if (ultrafixReadiness.canApplyRecommended) {
-                cfg = 1f
-                saveAllFields()
+                parameterState.onCfgChange(1f)
             }
             val stagedFile = File(context.filesDir, ULTRAFIX_PENDING_FILE)
             val bitmap = withContext(Dispatchers.IO) {
@@ -1907,8 +1756,7 @@ fun ModelRunScreen(
             text = stringResource(R.string.opencl_warning),
             onConfirm = {
                 showOpenCLWarningDialog = false
-                useOpenCL = true
-                saveAllFields()
+                parameterState.onUseOpenClChange(true)
             },
             onDismiss = { showOpenCLWarningDialog = false },
         )
@@ -1917,10 +1765,8 @@ fun ModelRunScreen(
     if (showCustomAspectRatioDialog) {
         CustomAspectRatioDialog(
             onConfirm = { newRatio ->
-                if (newRatio != aspectRatio) {
-                    aspectRatio = newRatio
+                if (parameterState.applyAspectRatio(newRatio)) {
                     clearImg2imgState()
-                    saveAllFields()
                 }
                 showCustomAspectRatioDialog = false
             },
@@ -1950,15 +1796,10 @@ fun ModelRunScreen(
                         clearImg2imgState()
                     }
 
-                    currentWidth = resolution.width
-                    currentHeight = resolution.height
-                    scope.launch {
-                        generationPreferences.saveResolution(
-                            modelId,
-                            resolution.width,
-                            resolution.height,
-                        )
-                    }
+                    parameterState.applyResolution(
+                        resolution.width,
+                        resolution.height,
+                    )
                     if (isRemote) {
                         // The host's BackendService reconciles the new
                         // resolution into a restart on its own. The health
@@ -2013,41 +1854,12 @@ fun ModelRunScreen(
             text = stringResource(R.string.reset_hint),
             destructiveConfirm = true,
             onConfirm = {
-                val defaults = model?.defaults ?: GenerationDefaults.GLOBAL
-                steps = defaults.steps
-                cfg = defaults.cfg
-                seed = defaults.seed
-                batchCounts = defaults.batchCounts
-                scheduler = defaults.scheduler
-                aspectRatio = defaults.aspectRatio
-                promptField.replaceText(defaults.prompt)
-                negativePromptField.replaceText(defaults.negativePrompt)
-                denoiseStrength = defaults.denoiseStrength
-                scope.launch(Dispatchers.IO) {
-                    generationPreferences.saveAllFields(
-                        modelId = modelId,
-                        prompt = defaults.prompt,
-                        negativePrompt = defaults.negativePrompt,
-                        steps = defaults.steps,
-                        cfg = defaults.cfg,
-                        seed = defaults.seed,
-                        width = defaultGenerationSize(
-                            model?.usesFixedCanvas == true,
-                            model?.runOnCpu == true,
-                            model?.isDit == true,
-                        ),
-                        height = defaultGenerationSize(
-                            model?.usesFixedCanvas == true,
-                            model?.runOnCpu == true,
-                            model?.isDit == true,
-                        ),
-                        denoiseStrength = defaults.denoiseStrength,
-                        useOpenCL = useOpenCL,
-                        batchCounts = defaults.batchCounts,
-                        scheduler = defaults.scheduler,
-                        aspectRatio = defaults.aspectRatio,
-                    )
-                }
+                parameterState.applyResetDefaults(
+                    defaults = model?.defaults ?: GenerationDefaults.GLOBAL,
+                    usesFixedCanvas = model?.usesFixedCanvas == true,
+                    runOnCpu = model?.runOnCpu == true,
+                    isDit = model?.isDit == true,
+                )
                 showResetConfirmDialog = false
             },
             onDismiss = { showResetConfirmDialog = false },
@@ -2262,10 +2074,8 @@ fun ModelRunScreen(
                                     seed = seed,
                                     returnedSeed = returnedSeed,
                                     onAspectRatioSelected = { ratio ->
-                                        if (!isRunning && aspectRatio != ratio) {
-                                            aspectRatio = ratio
+                                        if (!isRunning && parameterState.applyAspectRatio(ratio)) {
                                             clearImg2imgState()
-                                            saveAllFields()
                                         }
                                     },
                                     onCustomAspectRatioClick = {
@@ -2284,25 +2094,16 @@ fun ModelRunScreen(
                                             showResolutionChangeDialog = true
                                         }
                                     },
-                                    onSchedulerChange = { value ->
-                                        scheduler = value
-                                        saveAllFields()
-                                    },
+                                    onSchedulerChange = parameterState::onSchedulerChange,
                                     onStepsChange = onStepsChange,
                                     onCfgChange = onCfgChange,
                                     onSizeChange = onSizeChange,
-                                    onCpuSelected = {
-                                        useOpenCL = false
-                                        saveAllFields()
-                                    },
+                                    onCpuSelected = { parameterState.onUseOpenClChange(false) },
                                     onGpuSelected = { showOpenCLWarningDialog = true },
                                     onBatchCountsChange = onBatchCountsChange,
                                     onDenoiseStrengthChange = onDenoiseStrengthChange,
                                     onSeedChange = onSeedChange,
-                                    onUseLastSeed = {
-                                        seed = returnedSeed.toString()
-                                        saveAllFields()
-                                    },
+                                    onUseLastSeed = { parameterState.onUseLastSeed(returnedSeed) },
                                     onImportFromClipboard = {
                                         val clipboard =
                                             context.getSystemService(
@@ -2618,285 +2419,50 @@ fun ModelRunScreen(
                 intermediatePreview = intermediateBitmap,
                 onStop = { interruptGeneration() },
             )
-            AnimatedVisibility(
+            PromptReferenceStrip(
                 visible = (selectedImageUri != null && base64EncodeDone) ||
                     editReferenceImages.isNotEmpty() || editReferencesLoading,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Start,
-                    ) {
-                        if (selectedImageUri != null) {
-                            Card(
-                                modifier = Modifier
-                                    .size(100.dp),
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Box {
-                                    croppedBitmap?.let { bitmap ->
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(
-                                                LocalContext.current,
-                                            )
-                                                .data(bitmap)
-                                                .crossfade(true)
-                                                .build(),
-                                            contentDescription = "Cropped Image",
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } ?: selectedImageUri?.let { uri ->
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(
-                                                LocalContext.current,
-                                            )
-                                                .data(uri)
-                                                .crossfade(true)
-                                                .build(),
-                                            contentDescription = "Selected Image",
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            if (supportsReferenceEditing) {
-                                                clearBaseImageState()
-                                            } else {
-                                                clearImg2imgState()
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .background(
-                                                color = MaterialTheme.colorScheme.surface.copy(
-                                                    alpha = 0.7f,
-                                                ),
-                                                shape = CircleShape,
-                                            )
-                                            .align(Alignment.TopEnd),
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Clear,
-                                            contentDescription = "Remove Image",
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            showDrawScreen = true
-                                        },
-                                        enabled = !isRunning && croppedBitmap != null,
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .background(
-                                                color = MaterialTheme.colorScheme.surface.copy(
-                                                    alpha = 0.7f,
-                                                ),
-                                                shape = CircleShape,
-                                            )
-                                            .align(Alignment.TopStart),
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Draw,
-                                            contentDescription = "Draw Image",
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                    // The base image is always reference 1.
-                                    if (supportsReferenceEditing) {
-                                        Text(
-                                            "1",
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .background(
-                                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
-                                                    CircleShape,
-                                                )
-                                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = selectedImageUri != null && croppedBitmap != null && !isInpaintMode,
-                            enter = fadeIn() + expandHorizontally(),
-                            exit = fadeOut() + shrinkHorizontally(),
-                        ) {
-                            Row {
-                                Spacer(modifier = Modifier.width(12.dp))
-                                SmallFloatingActionButton(
-                                    onClick = {
-                                        if (croppedBitmap != null) {
-                                            showInpaintScreen = true
-                                        } else {
-                                            Toast.makeText(
-                                                context,
-                                                msgPleaseCropFirst,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        }
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Brush,
-                                        contentDescription = "Set Mask",
-                                    )
-                                }
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = selectedImageUri != null && isInpaintMode && maskBitmap != null,
-                            enter = fadeIn() + expandHorizontally(),
-                            exit = fadeOut() + shrinkHorizontally(),
-                        ) {
-                            Row {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Card(
-                                    onClick = {
-                                        if (croppedBitmap != null && maskBitmap != null) {
-                                            showInpaintScreen = true
-                                        }
-                                    },
-                                    modifier = Modifier.size(100.dp),
-                                    shape = MaterialTheme.shapes.small,
-                                ) {
-                                    Box {
-                                        maskBitmap?.let { mb ->
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(
-                                                    LocalContext.current,
-                                                )
-                                                    .data(mb)
-                                                    .crossfade(true)
-                                                    .build(),
-                                                contentDescription = "Mask Image",
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                maskBitmap = null
-                                                isInpaintMode = false
-                                                savedPathHistory = null
-                                                savedMaskInverted = false
-                                            },
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .background(
-                                                    color = MaterialTheme.colorScheme.surface.copy(
-                                                        alpha = 0.7f,
-                                                    ),
-                                                    shape = CircleShape,
-                                                )
-                                                .align(Alignment.TopEnd),
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Clear,
-                                                contentDescription = "Clear Mask",
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (supportsReferenceEditing) {
-                            // The base image is always reference 1, so the
-                            // user's references are numbered after it.
-                            val firstNumber = if (selectedImageUri != null) 2 else 1
-                            editReferenceImages.forEachIndexed { index, reference ->
-                                if (index > 0 || selectedImageUri != null) {
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                }
-                                Card(
-                                    modifier = Modifier.size(100.dp),
-                                    shape = MaterialTheme.shapes.small,
-                                ) {
-                                    Box {
-                                        AsyncImage(
-                                            model = ImageRequest.Builder(LocalContext.current)
-                                                .data(reference.bitmap)
-                                                .crossfade(true)
-                                                .build(),
-                                            contentDescription = "Reference image ${firstNumber + index}",
-                                            modifier = Modifier.fillMaxSize(),
-                                            contentScale = ContentScale.Crop,
-                                        )
-                                        IconButton(
-                                            onClick = { removeEditReference(index) },
-                                            enabled = !isRunning,
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .background(
-                                                    color = MaterialTheme.colorScheme.surface.copy(
-                                                        alpha = 0.7f,
-                                                    ),
-                                                    shape = CircleShape,
-                                                )
-                                                .align(Alignment.TopEnd),
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Clear,
-                                                contentDescription = "Remove reference image",
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                        Text(
-                                            "${firstNumber + index}",
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .background(
-                                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
-                                                    CircleShape,
-                                                )
-                                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
-                                    }
-                                }
-                            }
-                            // Same affordance as the mask button: a small FAB
-                            // after the thumbnails rather than another card.
-                            Spacer(modifier = Modifier.width(12.dp))
-                            SmallFloatingActionButton(
-                                onClick = {
-                                    if (!isRunning && !editReferencesLoading) {
-                                        onAddEditReferencesClick()
-                                    }
-                                },
-                            ) {
-                                if (editReferencesLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.AddPhotoAlternate,
-                                        contentDescription = stringResource(
-                                            R.string.flux_add_reference,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
+                selectedImageUri = selectedImageUri,
+                croppedBitmap = croppedBitmap,
+                maskBitmap = maskBitmap,
+                isInpaintMode = isInpaintMode,
+                supportsReferenceEditing = supportsReferenceEditing,
+                isRunning = isRunning,
+                references = editReferenceImages,
+                referencesLoading = editReferencesLoading,
+                onRemoveBaseImage = {
+                    if (supportsReferenceEditing) {
+                        clearBaseImageState()
+                    } else {
+                        clearImg2imgState()
                     }
-                }
-            }
+                },
+                onDrawClick = { showDrawScreen = true },
+                onCreateMaskClick = {
+                    if (croppedBitmap != null) {
+                        showInpaintScreen = true
+                    } else {
+                        Toast.makeText(
+                            context,
+                            msgPleaseCropFirst,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+                onEditMaskClick = {
+                    if (croppedBitmap != null && maskBitmap != null) {
+                        showInpaintScreen = true
+                    }
+                },
+                onClearMask = {
+                    maskBitmap = null
+                    isInpaintMode = false
+                    savedPathHistory = null
+                    savedMaskInverted = false
+                },
+                onRemoveReference = { index -> removeEditReference(index) },
+                onAddReferencesClick = { onAddEditReferencesClick() },
+            )
         }
     }
 
@@ -3336,8 +2902,7 @@ fun ModelRunScreen(
             currentCfg = cfg,
             onApplyRecommended = {
                 if (ultrafixReadiness.canApplyRecommended) {
-                    cfg = 1f
-                    saveAllFields()
+                    parameterState.onCfgChange(1f)
                     showUltrafixGuidanceDialog = false
                     showUltrafixImportDialog = true
                 }
@@ -3366,166 +2931,24 @@ fun ModelRunScreen(
 
     // Ultrafix parameter confirmation.
     if (showUltrafixConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showUltrafixConfirmDialog = false },
-            title = { Text(stringResource(R.string.ultrafix)) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(stringResource(R.string.ultrafix_confirm_hint))
-                    Text(
-                        stringResource(
-                            R.string.ultrafix_source_info,
-                            currentBitmap?.width ?: 0,
-                            currentBitmap?.height ?: 0,
-                            maxOf(currentWidth, currentHeight),
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    Text(
-                        stringResource(R.string.ultrafix_longpress_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    // Independent UltraFix steps (1..20). Lowering steps also
-                    // tightens the denoise-step cap below.
-                    val denoiseStepsMax =
-                        minOf(GenerationDefaults.ULTRAFIX_DENOISE_STEPS_MAX, ultrafixSteps.roundToInt())
-                    Text(
-                        stringResource(R.string.steps, ultrafixSteps.roundToInt()),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Slider(
-                        value = ultrafixSteps,
-                        onValueChange = {
-                            ultrafixSteps = it
-                            val newMax =
-                                minOf(GenerationDefaults.ULTRAFIX_DENOISE_STEPS_MAX, it.roundToInt())
-                            if (ultrafixDenoiseSteps > newMax) ultrafixDenoiseSteps = newMax
-                            saveUltrafixParams()
-                        },
-                        valueRange = GenerationDefaults.ULTRAFIX_STEPS_MIN..GenerationDefaults.ULTRAFIX_STEPS_MAX,
-                        steps = 18,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    // Independent UltraFix denoise steps (0..min(10, steps)):
-                    // how many of the total steps actually denoise.
-                    Text(
-                        stringResource(R.string.ultrafix_denoise_steps_label, ultrafixDenoiseSteps),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Slider(
-                        value = ultrafixDenoiseSteps.toFloat(),
-                        onValueChange = {
-                            ultrafixDenoiseSteps = it.roundToInt()
-                            saveUltrafixParams()
-                        },
-                        valueRange = 0f..denoiseStepsMax.toFloat(),
-                        steps = (denoiseStepsMax - 1).coerceAtLeast(0),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    // Quality-denoise toggle: run UltraFix on neutral quality
-                    // tags instead of the prompt-page prompt. On by default.
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(
-                                R.string.ultrafix_quality_denoise_desc,
-                                GenerationDefaults.ULTRAFIX_QUALITY_PROMPT,
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Switch(
-                            checked = ultrafixQualityDenoise,
-                            onCheckedChange = {
-                                ultrafixQualityDenoise = it
-                                saveUltrafixParams()
-                            },
-                        )
-                    }
-
-                    TextButton(
-                        onClick = {
-                            ultrafixSteps = GenerationDefaults.GLOBAL.ultrafixSteps
-                            ultrafixDenoiseSteps = GenerationDefaults.GLOBAL.ultrafixDenoiseSteps
-                            ultrafixQualityDenoise = GenerationDefaults.GLOBAL.ultrafixQualityDenoise
-                            saveUltrafixParams()
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.ultrafix_restore_defaults))
-                    }
-
-                    Text(
-                        stringResource(R.string.ultrafix_other_params_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    // The prompts are only a reminder of what will run; show a
-                    // truncated preview instead of the full text. With the
-                    // toggle on, UltraFix runs on the quality tags, so preview
-                    // those instead of the prompt-page text.
-                    fun preview(text: String) = if (text.length > 80) text.take(80) + "..." else text
-                    val ultrafixPreviewPrompt =
-                        if (ultrafixQualityDenoise) {
-                            GenerationDefaults.ULTRAFIX_QUALITY_PROMPT
-                        } else {
-                            promptField.text
-                        }
-                    if (ultrafixPreviewPrompt.isNotBlank()) {
-                        Text(
-                            stringResource(R.string.image_prompt),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            preview(ultrafixPreviewPrompt),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (negativePromptField.text.isNotBlank()) {
-                        Text(
-                            stringResource(R.string.negative_prompt),
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            preview(negativePromptField.text),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+        UltrafixConfirmDialog(
+            sourceWidth = currentBitmap?.width ?: 0,
+            sourceHeight = currentBitmap?.height ?: 0,
+            canvasSize = maxOf(currentWidth, currentHeight),
+            ultrafixSteps = ultrafixSteps,
+            ultrafixDenoiseSteps = ultrafixDenoiseSteps,
+            ultrafixQualityDenoise = ultrafixQualityDenoise,
+            promptText = promptField.text,
+            negativePromptText = negativePromptField.text,
+            onStepsChange = parameterState::onUltrafixStepsChange,
+            onDenoiseStepsChange = parameterState::onUltrafixDenoiseStepsChange,
+            onQualityDenoiseChange = parameterState::onUltrafixQualityDenoiseChange,
+            onRestoreDefaults = parameterState::restoreUltrafixDefaults,
+            onConfirm = {
+                showUltrafixConfirmDialog = false
+                startUltrafix()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    showUltrafixConfirmDialog = false
-                    startUltrafix()
-                }) {
-                    Text(stringResource(R.string.confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUltrafixConfirmDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
+            onDismiss = { showUltrafixConfirmDialog = false },
         )
     }
 
@@ -3635,10 +3058,7 @@ fun ModelRunScreen(
             onBatchCountsChange = { value -> onBatchCountsChange(value.toFloat()) },
             onDenoiseStrengthChange = onDenoiseStrengthChange,
             onSeedChange = onSeedChange,
-            onSchedulerChange = { value ->
-                scheduler = value
-                saveAllFields()
-            },
+            onSchedulerChange = parameterState::onSchedulerChange,
             onDismiss = { quickEditField = null },
         )
     }
@@ -4093,15 +3513,7 @@ fun ModelRunScreen(
                 }
             },
             onApply = { selectedFields, clearClipboard ->
-                val update = buildImportedParamsUpdate(imported, selectedFields)
-                update.prompt?.let { promptField.replaceText(it) }
-                update.negativePrompt?.let { negativePromptField.replaceText(it) }
-                update.steps?.let { steps = it }
-                update.cfg?.let { cfg = it }
-                update.seed?.let { seed = it }
-                update.scheduler?.let { scheduler = it }
-                update.denoiseStrength?.let { denoiseStrength = it }
-                saveAllFields()
+                parameterState.applyImportedParams(imported, selectedFields)
                 if (clearClipboard) {
                     clearClipboardAction()
                 }
