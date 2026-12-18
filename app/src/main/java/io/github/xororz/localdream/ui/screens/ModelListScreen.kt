@@ -1,63 +1,79 @@
 package io.github.xororz.localdream.ui.screens
 
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.*
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Help
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
-import androidx.compose.runtime.*
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTopAppBarState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
@@ -68,22 +84,34 @@ import io.github.xororz.localdream.data.*
 import io.github.xororz.localdream.data.assets.AssetInventoryRepository
 import io.github.xororz.localdream.navigation.Screen
 import io.github.xororz.localdream.service.ModelDownloadService
-import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
-import io.github.xororz.localdream.ui.components.SmoothCircularWavyProgressIndicator
+import io.github.xororz.localdream.ui.screens.models.AddCustomModelButton
+import io.github.xororz.localdream.ui.screens.models.AddModelOutlinedCard
+import io.github.xororz.localdream.ui.screens.models.CapturedLogsDialog
+import io.github.xororz.localdream.ui.screens.models.DeleteConfirmDialog
 import io.github.xororz.localdream.ui.screens.models.ModelArchFilter
-import io.github.xororz.localdream.ui.screens.models.ModelDownloadBannerState
+import io.github.xororz.localdream.ui.screens.models.ModelArchFilterRow
+import io.github.xororz.localdream.ui.screens.models.ModelCard
+import io.github.xororz.localdream.ui.screens.models.ModelConversionOverlay
+import io.github.xororz.localdream.ui.screens.models.ModelDownloadSessionStateHolder
 import io.github.xororz.localdream.ui.screens.models.ModelDownloadStatusCard
-import io.github.xororz.localdream.ui.screens.models.ModelInstallFilter
+import io.github.xororz.localdream.ui.screens.models.ModelImportStateHolder
+import io.github.xororz.localdream.ui.screens.models.ModelInstallFilterRow
+import io.github.xororz.localdream.ui.screens.models.ModelListEmptyState
 import io.github.xororz.localdream.ui.screens.models.ModelListFilterStateHolder
+import io.github.xororz.localdream.ui.screens.models.ModelListHelpDialog
+import io.github.xororz.localdream.ui.screens.models.ModelListSearchField
+import io.github.xororz.localdream.ui.screens.models.ModelListTopBar
+import io.github.xororz.localdream.ui.screens.models.ModelSelectionStateHolder
+import io.github.xororz.localdream.ui.screens.models.RemoteModeBanner
+import io.github.xororz.localdream.ui.screens.models.RenameModelDialog
+import io.github.xororz.localdream.ui.screens.models.TabPageIndicator
 import io.github.xororz.localdream.ui.screens.models.architectureFilterOptions
+import io.github.xororz.localdream.ui.screens.models.saveCapturedLogs
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.LogCapture
 import java.io.BufferedOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.OutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipInputStream
@@ -103,117 +131,6 @@ private fun getCleanFileName(uri: Uri): String {
     } else {
         fileName
     }
-}
-
-@Composable
-private fun DeleteConfirmDialog(
-    selectedCount: Int,
-    onConfirm: (keepHistory: Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var keepHistory by remember { mutableStateOf(true) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.delete_model)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.delete_confirm, selectedCount))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = keepHistory,
-                            role = Role.Checkbox,
-                            onValueChange = { keepHistory = it },
-                        ),
-                ) {
-                    Checkbox(
-                        checked = keepHistory,
-                        onCheckedChange = null,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = stringResource(R.string.delete_keep_history),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = stringResource(R.string.delete_keep_history_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(keepHistory) },
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.error,
-                ),
-            ) {
-                Text(stringResource(R.string.delete))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
-}
-
-@Composable
-private fun RenameModelDialog(
-    currentName: String,
-    existingIds: Set<String>,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var name by remember { mutableStateOf(currentName) }
-    // The id is the directory name: spaces are stripped, matching how custom
-    // models are created. Validate against that derived id.
-    val newId = name.replace(" ", "")
-    val isBlank = newId.isEmpty()
-    val isReserved = ModelRepository.isReservedModelId(newId, ModelStorage.ignoresCase(LocalContext.current))
-    val isTaken = newId in existingIds
-    val errorText = when {
-        isReserved -> stringResource(R.string.custom_model_id_reserved)
-        isTaken -> stringResource(R.string.rename_name_exists)
-        else -> null
-    }
-    val canConfirm = !isBlank && !isReserved && !isTaken
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rename_model)) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.rename_model_label)) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                isError = errorText != null,
-                supportingText = errorText?.let { { Text(it) } },
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { if (canConfirm) onConfirm(name) },
-                enabled = canConfirm,
-            ) {
-                Text(stringResource(R.string.confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
-    )
 }
 
 @OptIn(
@@ -241,19 +158,10 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
     val msgRenameFailed = stringResource(R.string.rename_failed)
     val msgRemoteOffline = stringResource(R.string.remote_banner_offline)
 
-    var downloadingModel by remember { mutableStateOf<Model?>(null) }
-    var currentProgress by remember { mutableStateOf<DownloadProgress?>(null) }
-    var downloadError by remember { mutableStateOf<String?>(null) }
+    val downloadSession = remember { ModelDownloadSessionStateHolder() }
     var showDownloadConfirm by remember { mutableStateOf<Model?>(null) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
-
-    var isSelectionMode by remember { mutableStateOf(false) }
-    var selectedModels by remember { mutableStateOf(setOf<Model>()) }
-
-    // Ordered pinned ids; drives the pinned-first sort within each tab. Loaded
-    // once and kept in sync as the user pins/unpins/renames.
-    var pinnedIds by remember { mutableStateOf(PinnedModels.get(context)) }
-    var renameTarget by remember { mutableStateOf<Model?>(null) }
+    // Selection mode, selected models, pinned ids and rename/delete dialog state.
+    val selection = remember { ModelSelectionStateHolder(PinnedModels.get(context)) }
     // Search box + install-status chip state for each model page.
     val filterHolder = remember { ModelListFilterStateHolder() }
 
@@ -261,12 +169,7 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
     val scrollBehavior =
         TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
-    var showCustomModelDialog by remember { mutableStateOf(false) }
-    var showCustomNpuModelDialog by remember { mutableStateOf(false) }
-    var showCustomDitModelDialog by remember { mutableStateOf(false) }
-    var isConverting by remember { mutableStateOf(false) }
-    var conversionProgress by remember { mutableStateOf("") }
-    var extractByteProgress by remember { mutableStateOf<ExtractByteProgress?>(null) }
+    val importState = remember { ModelImportStateHolder() }
 
     val modelRepository = remember { ModelRepository.getInstance(context) }
     val generationPreferences = remember { GenerationPreferences(context) }
@@ -290,49 +193,16 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
     // was dismissed early when the service reset to Idle two seconds later.
     LaunchedEffect(Unit) {
         ModelDownloadService.downloadState.collect { state ->
-            when (state) {
-                is ModelDownloadService.DownloadState.Downloading -> {
-                    val model = modelRepository.models.find { it.id == state.modelId }
-                    if (model != null) {
-                        downloadingModel = model
-                        currentProgress = DownloadProgress(
-                            progress = state.progress,
-                            downloadedBytes = state.downloadedBytes,
-                            totalBytes = state.totalBytes,
-                        )
-                    }
-                }
-
-                is ModelDownloadService.DownloadState.Extracting -> {
-                    val model = modelRepository.models.find { it.id == state.modelId }
-                    if (model != null) {
-                        downloadingModel = model
-                        currentProgress = null
-                    }
-                }
-
-                is ModelDownloadService.DownloadState.Success -> {
-                    modelRepository.refreshModelState(state.modelId)
-                    downloadingModel = null
-                    currentProgress = null
+            downloadSession.onServiceState(
+                serviceState = state,
+                models = modelRepository.models,
+                onSuccess = { modelId ->
+                    modelRepository.refreshModelState(modelId)
                     // Fire-and-forget so the snackbar's display time does not
                     // block this collector from seeing further states.
                     scope.launch { snackbarHostState.showSnackbar(msgDownloadDone) }
-                }
-
-                is ModelDownloadService.DownloadState.Error -> {
-                    downloadingModel = null
-                    currentProgress = null
-                    downloadError = state.message
-                }
-
-                is ModelDownloadService.DownloadState.Idle -> {
-                    if (downloadingModel != null) {
-                        downloadingModel = null
-                        currentProgress = null
-                    }
-                }
-            }
+                },
+            )
         }
     }
 
@@ -354,6 +224,7 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
     }
 
     val listedModels = if (remoteActive) remoteRepository.models else modelRepository.models
+    val pinnedIds = selection.pinnedIds
     val cpuModels = remember(listedModels, pinnedIds) {
         PinnedModels.sort(listedModels.filter { it.runOnCpu && !it.isDit }, pinnedIds)
     }
@@ -385,174 +256,53 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
         preferences.edit { putInt("last_viewed_page", pagerState.currentPage) }
     }
 
-    if (isSelectionMode) {
+    if (selection.isSelectionMode) {
         BackHandler {
-            isSelectionMode = false
-            selectedModels = emptySet()
+            selection.exitSelection()
         }
     }
+    val downloadError = downloadSession.state.errorMessage
     LaunchedEffect(downloadError) {
-        downloadError?.let {
+        downloadError?.let { message ->
             scope.launch {
                 snackbarHostState.showSnackbar(
-                    message = it,
+                    message = message,
                     duration = SnackbarDuration.Short,
                 )
-                downloadError = null
+                downloadSession.clearError(message)
             }
         }
     }
     if (showHelpDialog) {
-        AlertDialog(
-            onDismissRequest = { showHelpDialog = false },
-            title = { Text(stringResource(R.string.about_app)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 8.dp),
-                ) {
-                    val mustReadText = stringResource(R.string.must_read)
-                    val linkColor = MaterialTheme.colorScheme.primary
-
-                    val annotatedString = buildAnnotatedString {
-                        var position = 0
-                        for (match in Regex("""https://\S+""").findAll(mustReadText)) {
-                            append(mustReadText.substring(position, match.range.first))
-                            withLink(
-                                LinkAnnotation.Url(
-                                    url = match.value,
-                                    styles = TextLinkStyles(
-                                        style = SpanStyle(
-                                            color = linkColor,
-                                            textDecoration = TextDecoration.Underline,
-                                        ),
-                                    ),
-                                ),
-                            ) {
-                                append(match.value)
-                            }
-                            position = match.range.last + 1
-                        }
-                        append(mustReadText.substring(position))
-                    }
-
-                    Text(
-                        text = annotatedString,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showHelpDialog = false }) {
-                    Text(stringResource(R.string.got_it))
-                }
-            },
-        )
+        ModelListHelpDialog(onDismiss = { showHelpDialog = false })
     }
 
     val capturedLogs = LogCapture.lastCapturedLogs.value
     if (capturedLogs != null) {
-        AlertDialog(
-            onDismissRequest = { LogCapture.consume() },
-            title = { Text(stringResource(R.string.captured_logs_title)) },
-            text = {
-                if (capturedLogs.isBlank()) {
-                    Text(stringResource(R.string.no_logs_captured))
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 400.dp)
-                            .background(
-                                MaterialTheme.colorScheme.surfaceContainerHighest,
-                                MaterialTheme.shapes.extraSmall,
-                            )
-                            .padding(8.dp),
-                    ) {
-                        Text(
-                            text = capturedLogs,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                        )
+        CapturedLogsDialog(
+            logs = capturedLogs,
+            onDismiss = { LogCapture.consume() },
+            onSave = {
+                scope.launch {
+                    val savedPath = saveCapturedLogs(context, capturedLogs)
+                    val msg = if (savedPath != null) {
+                        msgLogSaved.format(savedPath)
+                    } else {
+                        msgLogSaveFailed
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US)
-                        .format(Date())
-                    val filename = "local_dream_log_$timestamp.log"
-                    scope.launch(Dispatchers.IO) {
-                        val savedPath = try {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                val values = ContentValues().apply {
-                                    put(MediaStore.Downloads.DISPLAY_NAME, filename)
-                                    put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-                                    put(
-                                        MediaStore.Downloads.RELATIVE_PATH,
-                                        Environment.DIRECTORY_DOWNLOADS + "/LocalDream",
-                                    )
-                                }
-                                val resolver = context.contentResolver
-                                val uri = resolver.insert(
-                                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                                    values,
-                                ) ?: throw java.io.IOException("MediaStore insert failed")
-                                resolver.openOutputStream(uri)?.use { out ->
-                                    out.write(capturedLogs.toByteArray(Charsets.UTF_8))
-                                } ?: throw java.io.IOException("openOutputStream failed")
-                                "Downloads/LocalDream/$filename"
-                            } else {
-                                val dir = File(
-                                    Environment.getExternalStoragePublicDirectory(
-                                        Environment.DIRECTORY_DOWNLOADS,
-                                    ),
-                                    "LocalDream",
-                                )
-                                if (!dir.exists()) dir.mkdirs()
-                                val file = File(dir, filename)
-                                FileOutputStream(file).use { out ->
-                                    out.write(capturedLogs.toByteArray(Charsets.UTF_8))
-                                }
-                                file.absolutePath
-                            }
-                        } catch (e: Exception) {
-                            Log.e("LogCapture", "save failed", e)
-                            null
-                        }
-                        withContext(Dispatchers.Main) {
-                            val msg = if (savedPath != null) {
-                                msgLogSaved.format(savedPath)
-                            } else {
-                                msgLogSaveFailed
-                            }
-                            snackbarHostState.showSnackbar(msg)
-                            LogCapture.consume()
-                        }
-                    }
-                }) {
-                    Text(stringResource(R.string.save))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { LogCapture.consume() }) {
-                    Text(stringResource(R.string.close))
+                    snackbarHostState.showSnackbar(msg)
+                    LogCapture.consume()
                 }
             },
         )
     }
 
-    if (showCustomModelDialog) {
+    if (importState.state.showCustomModelDialog) {
         CustomModelDialog(
             context,
-            onDismiss = { showCustomModelDialog = false },
+            onDismiss = { importState.dismissCustomModelDialog() },
             onModelAdded = { modelName, fileUri, clipSkip, loraFiles ->
-                showCustomModelDialog = false
+                importState.dismissCustomModelDialog()
                 scope.launch {
                     convertCustomModel(
                         context = context,
@@ -561,20 +311,20 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                         clipSkip = clipSkip,
                         loraFiles = loraFiles,
                         onProgress = { progress ->
-                            conversionProgress = progress
+                            importState.setConversionProgress(progress)
                         },
                         onStart = {
-                            isConverting = true
+                            importState.startConversion()
                         },
                         onSuccess = {
-                            isConverting = false
+                            importState.finishConversion()
                             scope.launch {
                                 modelRepository.refreshAllModels()
                                 snackbarHostState.showSnackbar(msgModelConversionSuccess)
                             }
                         },
                         onError = { error ->
-                            isConverting = false
+                            importState.finishConversion()
                             scope.launch {
                                 snackbarHostState.showSnackbar(
                                     msgModelConversionFailed.format(error),
@@ -587,38 +337,35 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
         )
     }
 
-    if (showCustomNpuModelDialog) {
+    if (importState.state.showCustomNpuModelDialog) {
         CustomNpuModelDialog(
             context,
-            onDismiss = { showCustomNpuModelDialog = false },
+            onDismiss = { importState.dismissCustomNpuModelDialog() },
             onModelAdded = { modelName, zipUri ->
-                showCustomNpuModelDialog = false
+                importState.dismissCustomNpuModelDialog()
                 scope.launch {
                     extractNpuModel(
                         context = context,
                         modelName = modelName,
                         zipUri = zipUri,
                         onProgress = { progress ->
-                            conversionProgress = progress
+                            importState.setConversionProgress(progress)
                         },
                         onByteProgress = { extracted, total, fraction ->
-                            extractByteProgress = ExtractByteProgress(extracted, total, fraction)
+                            importState.setExtractByteProgress(extracted, total, fraction)
                         },
                         onStart = {
-                            extractByteProgress = null
-                            isConverting = true
+                            importState.startNpuExtraction()
                         },
                         onSuccess = {
-                            isConverting = false
-                            extractByteProgress = null
+                            importState.finishNpuExtraction()
                             scope.launch {
                                 modelRepository.refreshAllModels()
                                 snackbarHostState.showSnackbar(msgNpuModelAddedSuccess)
                             }
                         },
                         onError = { error ->
-                            isConverting = false
-                            extractByteProgress = null
+                            importState.finishNpuExtraction()
                             scope.launch {
                                 snackbarHostState.showSnackbar(
                                     msgNpuModelAddFailed.format(error),
@@ -631,22 +378,23 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
         )
     }
 
-    if (showCustomDitModelDialog) {
+    if (importState.state.showCustomDitModelDialog) {
         CustomDitModelDialog(
             context = context,
             existingIds = modelRepository.models.map { it.id }.toSet(),
-            onDismiss = { showCustomDitModelDialog = false },
+            onDismiss = { importState.dismissCustomDitModelDialog() },
             onAssemble = { request ->
-                showCustomDitModelDialog = false
+                importState.dismissCustomDitModelDialog()
                 scope.launch {
-                    isConverting = true
-                    conversionProgress = request.modelName
+                    importState.startDitAssembly(request.modelName)
                     val res = assembleCustomDitModel(
                         context = context,
                         request = request,
-                        onProgress = { fileName -> conversionProgress = fileName },
+                        onProgress = { fileName ->
+                            importState.setConversionProgress(fileName)
+                        },
                     )
-                    isConverting = false
+                    importState.finishDitAssembly()
                     res.onSuccess {
                         modelRepository.refreshAllModels()
                         inventoryRepository.refresh()
@@ -661,16 +409,14 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
         )
     }
 
-    if (showDeleteConfirm && selectedModels.isNotEmpty()) {
+    if (selection.showDeleteConfirm && selection.selectedModels.isNotEmpty()) {
         DeleteConfirmDialog(
-            selectedCount = selectedModels.size,
+            selectedCount = selection.selectedCount,
             onConfirm = { keepHistory ->
-                showDeleteConfirm = false
-                isSelectionMode = false
-
+                val modelsToDelete = selection.beginDelete()
                 scope.launch {
                     var successCount = 0
-                    selectedModels.forEach { model ->
+                    modelsToDelete.forEach { model ->
                         if (model.deleteModel(context, keepHistory)) {
                             successCount++
                         }
@@ -679,49 +425,47 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                     modelRepository.refreshAllModels()
 
                     snackbarHostState.showSnackbar(
-                        if (successCount == selectedModels.size) {
+                        if (successCount == modelsToDelete.size) {
                             msgDeleteSuccess
                         } else {
                             msgDeleteFailed
                         },
                     )
 
-                    selectedModels = emptySet()
+                    selection.finishDelete()
                 }
             },
             onDismiss = {
-                showDeleteConfirm = false
+                selection.dismissDelete()
             },
         )
     }
 
-    renameTarget?.let { model ->
+    selection.renameTarget?.let { model ->
         RenameModelDialog(
             currentName = model.name,
             existingIds = modelRepository.models.map { it.id }.toSet() - model.id,
             onConfirm = { newName ->
-                renameTarget = null
-                isSelectionMode = false
-                selectedModels = emptySet()
+                selection.consumeRename()
                 scope.launch {
                     val result = model.rename(context, newName)
                     if (result is RenameResult.Success) {
                         modelRepository.refreshAllModels()
-                        pinnedIds = PinnedModels.get(context)
+                        selection.updatePinnedIds(PinnedModels.get(context))
                         snackbarHostState.showSnackbar(msgRenameSuccess)
                     } else {
                         snackbarHostState.showSnackbar(msgRenameFailed)
                     }
                 }
             },
-            onDismiss = { renameTarget = null },
+            onDismiss = { selection.dismissRename() },
         )
     }
 
     showDownloadConfirm?.let { model ->
         DownloadModelConfirmDialog(
             model = model,
-            isAnotherDownloadActive = downloadingModel != null,
+            isAnotherDownloadActive = downloadSession.state.isActive,
             onConfirm = { variantOverrideKey ->
                 showDownloadConfirm = null
                 scope.launch {
@@ -729,10 +473,7 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                         generationPreferences.saveModelVariantOverride(model.id, variantOverrideKey)
                         modelRepository.refreshAllModels()
                     }
-                    if (downloadingModel == null) {
-                        downloadingModel = model
-                        currentProgress = null
-                    }
+                    downloadSession.beginLocal(model)
                     model.startDownload(context, variantOverrideKey)
                 }
             },
@@ -742,93 +483,26 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
 
     Scaffold(
         topBar = {
-            LargeTopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = "Local Dream✨",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = if (isSelectionMode) {
-                                pluralStringResource(
-                                    R.plurals.selected_items,
-                                    selectedModels.size,
-                                    selectedModels.size,
-                                )
-                            } else {
-                                stringResource(R.string.available_models)
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    if (isSelectionMode) {
-                        IconButton(onClick = {
-                            isSelectionMode = false
-                            selectedModels = emptySet()
-                        }) {
-                            Icon(Icons.Default.Close, stringResource(R.string.cancel))
-                        }
-                    }
-                },
-                actions = {
-                    if (isSelectionMode) {
-                        if (selectedModels.isNotEmpty()) {
-                            // Left to right: pin, rename (single custom only), delete.
-                            val allPinned = selectedModels.all { it.id in pinnedIds }
-                            IconButton(onClick = {
-                                val ids = selectedModels.map { it.id }
-                                if (allPinned) {
-                                    PinnedModels.unpin(context, ids)
-                                } else {
-                                    PinnedModels.pin(context, ids)
-                                }
-                                pinnedIds = PinnedModels.get(context)
-                                isSelectionMode = false
-                                selectedModels = emptySet()
-                            }) {
-                                Icon(
-                                    imageVector = if (allPinned) {
-                                        Icons.Default.PushPin
-                                    } else {
-                                        Icons.Outlined.PushPin
-                                    },
-                                    contentDescription = stringResource(
-                                        if (allPinned) {
-                                            R.string.unpin_from_top
-                                        } else {
-                                            R.string.pin_to_top
-                                        },
-                                    ),
-                                )
-                            }
-
-                            val singleSelected = selectedModels.singleOrNull()
-                            if (singleSelected != null && singleSelected.isCustom) {
-                                IconButton(onClick = { renameTarget = singleSelected }) {
-                                    Icon(Icons.Default.Edit, stringResource(R.string.rename))
-                                }
-                            }
-
-                            IconButton(onClick = { showDeleteConfirm = true }) {
-                                Icon(Icons.Default.Delete, stringResource(R.string.delete))
-                            }
-                        }
+            ModelListTopBar(
+                isSelectionMode = selection.isSelectionMode,
+                selectedCount = selection.selectedCount,
+                allSelectedPinned = selection.allSelectedPinned,
+                canRename = selection.renameCandidate != null,
+                onExitSelection = { selection.exitSelection() },
+                onTogglePin = {
+                    val ids = selection.selectedModels.map { it.id }
+                    if (selection.allSelectedPinned) {
+                        PinnedModels.unpin(context, ids)
                     } else {
-                        IconButton(onClick = { showHelpDialog = true }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Help,
-                                contentDescription = stringResource(R.string.help),
-                            )
-                        }
+                        PinnedModels.pin(context, ids)
                     }
+                    selection.finishPinToggle(PinnedModels.get(context))
                 },
+                onRename = {
+                    selection.renameCandidate?.let { selection.requestRename(it) }
+                },
+                onDelete = { selection.requestDelete() },
+                onShowHelp = { showHelpDialog = true },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -851,74 +525,16 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                 )
             }
             val filterState = filterHolder.state
-            OutlinedTextField(
-                value = filterState.query,
-                onValueChange = { filterHolder.setQuery(it) },
-                placeholder = { Text(stringResource(R.string.model_search_placeholder)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = null,
-                    )
-                },
-                trailingIcon = if (filterState.query.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { filterHolder.setQuery("") }) {
-                            Icon(
-                                imageVector = Icons.Default.Clear,
-                                contentDescription = stringResource(R.string.model_filter_clear),
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ModelListSearchField(
+                query = filterState.query,
+                onQueryChange = { filterHolder.setQuery(it) },
+                onClearQuery = { filterHolder.setQuery("") },
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ModelInstallFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected = filterState.installFilter == filter,
-                        onClick = { filterHolder.setInstallFilter(filter) },
-                        label = {
-                            Text(
-                                text = stringResource(
-                                    when (filter) {
-                                        ModelInstallFilter.ALL -> R.string.model_filter_all
-
-                                        ModelInstallFilter.INSTALLED ->
-                                            R.string.model_filter_installed
-
-                                        ModelInstallFilter.DOWNLOADABLE ->
-                                            R.string.model_filter_downloadable
-                                    },
-                                ),
-                            )
-                        },
-                    )
-                }
-            }
-            val activeDownload = downloadingModel?.let { model ->
-                val progress = currentProgress
-                ModelDownloadBannerState(
-                    modelId = model.id,
-                    modelName = model.name,
-                    progress = progress?.progress,
-                    downloadedBytes = progress?.downloadedBytes ?: 0L,
-                    totalBytes = progress?.totalBytes ?: 0L,
-                )
-            }
+            ModelInstallFilterRow(
+                selected = filterState.installFilter,
+                onSelect = { filterHolder.setInstallFilter(it) },
+            )
+            val activeDownload = downloadSession.state.toBannerState()
             ModelDownloadStatusCard(
                 state = activeDownload,
                 onCancel = {
@@ -969,40 +585,11 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
 
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (archOptions.size > 1) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            archOptions.forEach { arch ->
-                                FilterChip(
-                                    selected = effectiveArch == arch,
-                                    onClick = { filterHolder.setArchFilter(arch) },
-                                    label = {
-                                        Text(
-                                            text = stringResource(
-                                                when (arch) {
-                                                    ModelArchFilter.ALL ->
-                                                        R.string.model_filter_all
-
-                                                    ModelArchFilter.SD15 ->
-                                                        R.string.model_arch_sd15
-
-                                                    ModelArchFilter.SDXL ->
-                                                        R.string.model_arch_sdxl
-
-                                                    ModelArchFilter.ANIMA ->
-                                                        R.string.model_arch_anima
-                                                },
-                                            ),
-                                        )
-                                    },
-                                )
-                            }
-                        }
+                        ModelArchFilterRow(
+                            options = archOptions,
+                            selected = effectiveArch,
+                            onSelect = { filterHolder.setArchFilter(it) },
+                        )
                     }
                     LazyColumn(
                         modifier = Modifier
@@ -1014,7 +601,7 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                         if (page == 0 && !remoteActive) {
                             item {
                                 AddCustomModelButton(
-                                    onClick = { showCustomModelDialog = true },
+                                    onClick = { importState.openCustomModelDialog() },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -1025,7 +612,7 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                                 AddModelOutlinedCard(
                                     label = stringResource(R.string.add_custom_npu_model),
                                     accent = true,
-                                    onClick = { showCustomNpuModelDialog = true },
+                                    onClick = { importState.openCustomNpuModelDialog() },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -1036,7 +623,7 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                                 AddModelOutlinedCard(
                                     label = stringResource(R.string.add_custom_dit_model),
                                     accent = true,
-                                    onClick = { showCustomDitModelDialog = true },
+                                    onClick = { importState.openCustomDitModelDialog() },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -1053,8 +640,8 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                                     fadeOutSpec = tween(Motion.DurationMedium),
                                     placementSpec = Motion.springExpressiveSpatial(),
                                 ),
-                                isSelected = selectedModels.contains(model),
-                                isSelectionMode = isSelectionMode,
+                                isSelected = selection.selectedModels.contains(model),
+                                isSelectionMode = selection.isSelectionMode,
                                 isPinned = model.id in pinnedIds,
                                 onClick = {
                                     if (remoteActive) {
@@ -1078,18 +665,8 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                                         }
                                         return@ModelCard
                                     }
-                                    if (isSelectionMode) {
-                                        if (model.isDownloaded) {
-                                            selectedModels = if (selectedModels.contains(model)) {
-                                                selectedModels - model
-                                            } else {
-                                                selectedModels + model
-                                            }
-
-                                            if (selectedModels.isEmpty()) {
-                                                isSelectionMode = false
-                                            }
-                                        }
+                                    if (selection.isSelectionMode) {
+                                        selection.toggleSelection(model)
                                     } else {
                                         if (!model.isDownloaded) {
                                             showDownloadConfirm = model
@@ -1102,9 +679,8 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                                     // Selection mode drives local file management
                                     // (pin/rename/delete); none of it applies to
                                     // the host's models.
-                                    if (!remoteActive && model.isDownloaded && !isSelectionMode) {
-                                        isSelectionMode = true
-                                        selectedModels = setOf(model)
+                                    if (!remoteActive && model.isDownloaded && !selection.isSelectionMode) {
+                                        selection.enterSelection(model)
                                     }
                                 },
                             )
@@ -1112,47 +688,11 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
 
                         if (models.isEmpty() && modelRepository.isLoaded) {
                             item {
-                                var visible by remember { mutableStateOf(false) }
-                                LaunchedEffect(Unit) { visible = true }
-                                AnimatedVisibility(
-                                    visible = visible,
-                                    enter = fadeIn(animationSpec = Motion.Fade) + expandVertically(),
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 32.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.SearchOff,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(48.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        val filterActive = filterHolder.state.isActive
-                                        Text(
-                                            text = if (filterActive) {
-                                                stringResource(R.string.model_filter_no_match)
-                                            } else {
-                                                when (page) {
-                                                    0 -> stringResource(R.string.no_cpu_models)
-                                                    1 -> stringResource(R.string.no_npu_models)
-                                                    else -> stringResource(R.string.no_dit_models)
-                                                }
-                                            },
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            textAlign = TextAlign.Center,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        if (filterActive) {
-                                            TextButton(onClick = { filterHolder.clear() }) {
-                                                Text(stringResource(R.string.model_filter_clear))
-                                            }
-                                        }
-                                    }
-                                }
+                                ModelListEmptyState(
+                                    filterActive = filterHolder.state.isActive,
+                                    page = page,
+                                    onClearFilters = { filterHolder.clear() },
+                                )
                             }
                         }
                     }
@@ -1181,33 +721,11 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
         }
     })
 
-    BlockingProgressOverlay(visible = isConverting) {
-        val byteProgress = extractByteProgress
-        if (byteProgress != null) {
-            SmoothCircularWavyProgressIndicator(
-                progress = byteProgress.fraction,
-                modifier = Modifier.size(72.dp),
-            )
-            Text(
-                text = "${(byteProgress.fraction * 100).toInt()}%  ${formatBytes(byteProgress.extractedBytes)}",
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFeatureSettings = "tnum",
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        } else {
-            ContainedLoadingIndicator()
-            Text(
-                text = if (conversionProgress.isNotEmpty()) {
-                    conversionProgress
-                } else {
-                    stringResource(R.string.converting)
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
+    ModelConversionOverlay(
+        isConverting = importState.state.isConverting,
+        conversionProgress = importState.state.conversionProgress,
+        extractByteProgress = importState.state.extractByteProgress,
+    )
 }
 
 internal fun formatBytes(bytes: Long): String = when {
@@ -1215,372 +733,6 @@ internal fun formatBytes(bytes: Long): String = when {
     bytes < 1024 * 1024 -> "${bytes / 1024} KB"
     bytes < 1024 * 1024 * 1024 -> "${bytes / (1024 * 1024)} MB"
     else -> String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
-}
-
-/**
- * Status strip shown above the tabs while connected-device mode is active:
- * which host the listed models come from, whether it is reachable, and the
- * refresh/disconnect actions.
- */
-@Composable
-private fun RemoteModeBanner(
-    deviceName: String,
-    online: Boolean,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
-    onDisconnect: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (online) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.errorContainer
-            },
-        ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Devices,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = if (online) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onErrorContainer
-                },
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.remote_banner_connected, deviceName),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (online) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    },
-                )
-                if (!online) {
-                    Text(
-                        text = stringResource(R.string.remote_banner_offline),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                }
-            }
-            TextButton(onClick = onRefresh, enabled = !refreshing) {
-                Text(stringResource(R.string.remote_refresh_models_short))
-            }
-            TextButton(onClick = onDisconnect) {
-                Text(stringResource(R.string.remote_disconnect))
-            }
-        }
-    }
-}
-
-@Composable
-fun TabPageIndicator(pageCount: Int, currentPage: Int, modifier: Modifier = Modifier) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier,
-    ) {
-        repeat(pageCount) { index ->
-            val isSelected = currentPage == index
-            val sizeFloat by animateFloatAsState(
-                targetValue = if (isSelected) 10f else 8f,
-                animationSpec = Motion.springExpressiveSpatial(),
-                label = "IndicatorSize",
-            )
-            val color by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                },
-                animationSpec = tween(Motion.DurationMedium),
-                label = "IndicatorColor",
-            )
-            Box(
-                modifier = Modifier
-                    .size(sizeFloat.dp)
-                    .background(
-                        color = color,
-                        shape = CircleShape,
-                    ),
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
-@Composable
-fun ModelCard(
-    model: Model,
-    isSelected: Boolean,
-    isSelectionMode: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    isPinned: Boolean = false,
-) {
-    val isDisabledInSelection = !model.isDownloaded && isSelectionMode
-
-    val elevation by animateFloatAsState(
-        targetValue = if (isSelected) 4f else 1f,
-        animationSpec = Motion.springExpressiveSpatial(),
-        label = "CardElevationAnimation",
-    )
-
-    val targetContainer = when {
-        isSelected -> MaterialTheme.colorScheme.secondaryContainer
-        isDisabledInSelection -> MaterialTheme.colorScheme.surfaceContainerLow
-        else -> MaterialTheme.colorScheme.surfaceContainer
-    }
-    val backgroundColor by animateColorAsState(
-        targetValue = targetContainer,
-        animationSpec = tween(Motion.DurationMedium, easing = Motion.Standard),
-        label = "CardBackgroundColorAnimation",
-    )
-
-    val primaryContent = when {
-        isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
-        isDisabledInSelection -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    val secondaryContent = when {
-        isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
-        isDisabledInSelection -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    ElevatedCard(
-        modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = backgroundColor,
-            contentColor = primaryContent,
-        ),
-        elevation = CardDefaults.elevatedCardElevation(
-            defaultElevation = elevation.dp,
-        ),
-        shape = MaterialTheme.shapes.large,
-    ) {
-        // The clickable lives inside the card so its press/ripple indication is
-        // clipped to the card's rounded shape. On the outer modifier the ripple
-        // would render as a rectangle and show square corners on long-press.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onClick = {
-                        if (!isSelectionMode || model.isDownloaded) onClick()
-                    },
-                    onLongClick = {
-                        if (model.isDownloaded && !isSelectionMode) onLongClick()
-                    },
-                ),
-        ) {
-            Badge(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp),
-                containerColor = if (model.runOnCpu) {
-                    MaterialTheme.colorScheme.tertiaryContainer
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-                contentColor = if (model.runOnCpu) {
-                    MaterialTheme.colorScheme.onTertiaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                },
-            ) {
-                Text(
-                    text = if (model.runOnCpu) "CPU" else "NPU",
-                    style = MaterialTheme.typography.labelSmall,
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (isPinned) {
-                        Icon(
-                            imageVector = Icons.Default.PushPin,
-                            contentDescription = stringResource(R.string.pin_to_top),
-                            tint = primaryContent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Text(
-                        text = model.name,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Normal,
-                        color = primaryContent,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = model.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = secondaryContent,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        InfoChip(
-                            icon = Icons.Default.SdStorage,
-                            label = model.approximateSize,
-                            color = secondaryContent,
-                        )
-                        InfoChip(
-                            icon = Icons.Default.AspectRatio,
-                            label = if (model.runOnCpu) {
-                                "128~512"
-                            } else {
-                                "${model.generationSize}×${model.generationSize}"
-                            },
-                            color = secondaryContent,
-                        )
-                    }
-
-                    when {
-                        model.isDownloaded -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                val statusColor =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = "downloaded",
-                                        tint = statusColor,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.downloaded),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = statusColor,
-                                    )
-                                }
-                            }
-                        }
-
-                        else -> {
-                            InfoChip(
-                                icon = Icons.Default.CloudDownload,
-                                label = stringResource(R.string.download),
-                                color = secondaryContent,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun InfoChip(icon: ImageVector, label: String, color: Color) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = color,
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun AddCustomModelButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    AddModelOutlinedCard(
-        label = stringResource(R.string.add_custom_model),
-        onClick = onClick,
-        modifier = modifier,
-        accent = false,
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AddModelOutlinedCard(label: String, onClick: () -> Unit, accent: Boolean, modifier: Modifier = Modifier) {
-    val accentColor = if (accent) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    OutlinedCard(
-        onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.outlinedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = accentColor,
-        ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-            )
-        }
-    }
 }
 
 @Composable
@@ -2030,9 +1182,6 @@ fun CustomModelDialog(
         },
     )
 }
-
-@Immutable
-data class ExtractByteProgress(val extractedBytes: Long, val totalCompressedBytes: Long, val fraction: Float)
 
 private class CountingInputStream(delegate: java.io.InputStream) : java.io.FilterInputStream(delegate) {
     @Volatile
