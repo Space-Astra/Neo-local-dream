@@ -175,6 +175,7 @@ import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
 import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
 import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
+import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.modelrun.UltrafixGuidanceDialog
 import io.github.xororz.localdream.ui.screens.modelrun.buildPresetApplication
 import io.github.xororz.localdream.ui.screens.modelrun.estimateRemainingMillis
@@ -261,6 +262,8 @@ fun ModelRunScreen(
     val msgNoImageAvailable = stringResource(R.string.no_image_available)
     val msgImageLoadFailed = stringResource(R.string.image_load_failed)
     val msgHistoryItemUnavailable = stringResource(R.string.history_item_unavailable)
+    val msgUltrafixPendingMissing = stringResource(R.string.ultrafix_pending_missing)
+    val msgUltrafixTooSmall = stringResource(R.string.ultrafix_imported_too_small)
     val msgGenerationInterrupted = stringResource(R.string.generation_interrupted)
     val msgRemoteSelectFailed = stringResource(R.string.remote_select_failed)
     // Reaches the screen with the repository already loaded on the normal
@@ -1689,6 +1692,45 @@ fun ModelRunScreen(
             return@LaunchedEffect
         }
         galleryHandoffConsumed = true
+        // Handoff from the standalone Upscale screen: staged PNG -> result
+        // slot -> UltraFix confirm dialog when the image fits the tiled window.
+        // CFG 1.0 is applied automatically when it is the only blocker; other
+        // blockers surface the same guidance dialog as the explicit entry.
+        if (action == GalleryRunAction.ULTRAFIX) {
+            if (!ultrafixReadiness.canRunInline && !ultrafixReadiness.canApplyRecommended) {
+                showUltrafixGuidanceDialog = true
+                return@LaunchedEffect
+            }
+            if (ultrafixReadiness.canApplyRecommended) {
+                cfg = 1f
+                saveAllFields()
+            }
+            val stagedFile = File(context.filesDir, ULTRAFIX_PENDING_FILE)
+            val bitmap = withContext(Dispatchers.IO) {
+                val decoded = if (stagedFile.exists()) {
+                    BitmapFactory.decodeFile(stagedFile.absolutePath)
+                } else {
+                    null
+                }
+                stagedFile.delete()
+                decoded
+            }
+            if (bitmap == null) {
+                Toast.makeText(context, msgUltrafixPendingMissing, Toast.LENGTH_SHORT).show()
+                return@LaunchedEffect
+            }
+            applyUltrafixImport(bitmap)
+            val tile = maxOf(currentWidth, currentHeight, 512)
+            val fitsWindow = maxOf(bitmap.width, bitmap.height) > 1024 &&
+                minOf(bitmap.width, bitmap.height) >= tile
+            if (fitsWindow) {
+                showUltrafixConfirmDialog = true
+            } else {
+                Toast.makeText(context, msgUltrafixTooSmall, Toast.LENGTH_SHORT).show()
+            }
+            coroutineScope.launch { pagerState.animateScrollToPage(1) }
+            return@LaunchedEffect
+        }
         val item = withContext(Dispatchers.IO) {
             historyManager.getItems(listOf(initialHistoryId)).firstOrNull()
         }
@@ -1714,6 +1756,9 @@ fun ModelRunScreen(
                 }
             }
 
+            GalleryRunAction.ULTRAFIX -> Unit
+
+            // handled above
             GalleryRunAction.NONE -> Unit
         }
     }

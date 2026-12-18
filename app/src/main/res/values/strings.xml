@@ -723,4 +723,10 @@
     <string name="remote_ip_copied">Address copied</string>
     <string name="remote_recent_hosts">Recent hosts</string>
     <string name="remote_host_remove">Remove %1$s</string>    <string name="gallery_model_unavailable">Model %1$s is not installed on this device.</string>
-    <string name="history_item_unavailable">That history item is no longer available.</string></resources>
+    <string name="history_item_unavailable">That history item is no longer available.</string>    <string name="upscale_send_to_ultrafix">Send to UltraFix</string>
+    <string name="ultrafix_pick_model_title">Choose an SDXL model for UltraFix</string>
+    <string name="ultrafix_pick_model_empty">No local SDXL model is installed. Download an SDXL DMD2-class model first.</string>
+    <string name="ultrafix_local_only">Sending to UltraFix is only available in local mode.</string>
+    <string name="ultrafix_pending_missing">The handed-off upscaled image is no longer available. Please upscale again.</string>
+    <string name="ultrafix_imported_too_small">The image is loaded on the Result tab but is still too small for UltraFix. Upscale it above 1024 px first.</string>
+    <string name="ultrafix_handoff_failed">Could not stage the upscaled image for UltraFix. Please try again.</string></resources>

@@ -14,6 +14,7 @@ class GalleryHandoffTest {
         assertEquals(GalleryRunAction.NONE, GalleryRunAction.fromWire("none"))
         assertEquals(GalleryRunAction.REPRODUCE, GalleryRunAction.fromWire("reproduce"))
         assertEquals(GalleryRunAction.EDIT, GalleryRunAction.fromWire("edit"))
+        assertEquals(GalleryRunAction.ULTRAFIX, GalleryRunAction.fromWire("ultrafix"))
     }
 
     @Test
@@ -64,6 +65,34 @@ class GalleryHandoffTest {
                 historyId = -1L,
                 initialized = true,
                 alreadyApplied = false,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldApply_ultrafixUsesStagedFileInsteadOfHistoryId() {
+        assertTrue(
+            shouldApplyGalleryHandoff(
+                GalleryRunAction.ULTRAFIX,
+                historyId = -1L,
+                initialized = true,
+                alreadyApplied = false,
+            ),
+        )
+        assertFalse(
+            shouldApplyGalleryHandoff(
+                GalleryRunAction.ULTRAFIX,
+                historyId = -1L,
+                initialized = false,
+                alreadyApplied = false,
+            ),
+        )
+        assertFalse(
+            shouldApplyGalleryHandoff(
+                GalleryRunAction.ULTRAFIX,
+                historyId = -1L,
+                initialized = true,
+                alreadyApplied = true,
             ),
         )
     }

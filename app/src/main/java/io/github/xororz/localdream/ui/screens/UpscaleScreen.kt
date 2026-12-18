@@ -22,9 +22,12 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Compare
@@ -47,14 +50,18 @@ import coil.request.ImageRequest
 import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.data.DownloadProgress
+import io.github.xororz.localdream.data.ModelRepository
 import io.github.xororz.localdream.data.RemoteRepository
 import io.github.xororz.localdream.data.UpscalerRepository
+import io.github.xororz.localdream.navigation.Screen
 import io.github.xororz.localdream.navigation.popBackStackIfResumed
 import io.github.xororz.localdream.remote.RemoteProtocol
 import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.BackgroundGenerationService
 import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
+import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
+import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.upscale.CurtainCompareView
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.UPSCALER_NATIVE_SCALE
@@ -67,7 +74,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalLayoutApi::class,
+)
 @Composable
 fun UpscaleScreen(
     navController: NavController,
@@ -93,7 +104,10 @@ fun UpscaleScreen(
     var sharedOffsetY by remember { mutableFloatStateOf(0f) }
 
     var showUpscalerDialog by remember { mutableStateOf(false) }
+    // Model picker for handing the upscaled result to UltraFix on an SDXL model.
+    var showUltrafixModelPicker by remember { mutableStateOf(false) }
     val upscalerRepository = remember { UpscalerRepository.getInstance(context) }
+    val modelRepository = remember { ModelRepository.getInstance(context) }
     val remoteRepository = remember { RemoteRepository.getInstance(context) }
     // Connected-device mode snapshot at entry: the host runs its native
     // backend in upscaler mode and does the actual work; this device never
@@ -123,6 +137,9 @@ fun UpscaleScreen(
     val msgUpscaleFailed = stringResource(R.string.upscale_failed)
     val msgDownloadModelFirst = stringResource(R.string.download_model_first)
     val msgBackendFailed = stringResource(R.string.backend_failed)
+    val msgUltrafixLocalOnly = stringResource(R.string.ultrafix_local_only)
+    val msgUltrafixPickEmpty = stringResource(R.string.ultrafix_pick_model_empty)
+    val msgUltrafixHandoffFailed = stringResource(R.string.ultrafix_handoff_failed)
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -199,6 +216,7 @@ fun UpscaleScreen(
         return healthy
     }
     LaunchedEffect(Unit) {
+        modelRepository.ensureLoaded()
         launch(Dispatchers.IO) {
             try {
                 context.cacheDir.listFiles { file ->
@@ -533,13 +551,13 @@ fun UpscaleScreen(
                     }
                 }
                 if (upscaledImageUri != null) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(
                             8.dp,
                             Alignment.CenterHorizontally,
                         ),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         FilterChip(
                             selected = compareMode,
@@ -565,6 +583,37 @@ fun UpscaleScreen(
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             Text(stringResource(R.string.upscale_reset_view))
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                if (isRemote) {
+                                    Toast.makeText(
+                                        context,
+                                        msgUltrafixLocalOnly,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else if (
+                                    modelRepository.models.none { it.isDownloaded && it.isSdxl }
+                                ) {
+                                    Toast.makeText(
+                                        context,
+                                        msgUltrafixPickEmpty,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                } else {
+                                    showUltrafixModelPicker = true
+                                }
+                            },
+                            enabled = !isUpscaling,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                            )
+                            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                            Text(stringResource(R.string.upscale_send_to_ultrafix))
                         }
                     }
                 }
@@ -619,6 +668,75 @@ fun UpscaleScreen(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
+    }
+
+    if (showUltrafixModelPicker) {
+        val candidates = modelRepository.models.filter { it.isDownloaded && it.isSdxl }
+        AlertDialog(
+            onDismissRequest = { showUltrafixModelPicker = false },
+            title = { Text(stringResource(R.string.ultrafix_pick_model_title)) },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    candidates.forEach { target ->
+                        FilledTonalButton(
+                            onClick = {
+                                val resultBitmap = upscaledBitmap
+                                showUltrafixModelPicker = false
+                                if (resultBitmap == null) return@FilledTonalButton
+                                // Stage the upscaled result in filesDir (the cache
+                                // temp is cleaned on the next UpscaleScreen entry)
+                                // and hand the target run screen an UltraFix action.
+                                scope.launch {
+                                    val saved = withContext(Dispatchers.IO) {
+                                        try {
+                                            val file = File(context.filesDir, ULTRAFIX_PENDING_FILE)
+                                            FileOutputStream(file).use { out ->
+                                                resultBitmap.compress(
+                                                    Bitmap.CompressFormat.PNG,
+                                                    100,
+                                                    out,
+                                                )
+                                            }
+                                            true
+                                        } catch (e: Exception) {
+                                            Log.e("UpscaleScreen", "Failed to stage UltraFix", e)
+                                            false
+                                        }
+                                    }
+                                    if (!saved) {
+                                        Toast.makeText(
+                                            context,
+                                            msgUltrafixHandoffFailed,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    } else {
+                                        navController.navigate(
+                                            Screen.ModelRun.createRoute(
+                                                modelId = target.id,
+                                                action = GalleryRunAction.ULTRAFIX.wire,
+                                            ),
+                                        )
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(target.name)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showUltrafixModelPicker = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     if (showUpscalerDialog) {

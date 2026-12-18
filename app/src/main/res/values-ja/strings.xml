@@ -712,4 +712,10 @@
     <string name="remote_ip_copied">アドレスをコピーしました</string>
     <string name="remote_recent_hosts">最近接続したホスト</string>
     <string name="remote_host_remove">%1$s を削除</string>    <string name="gallery_model_unavailable">モデル %1$s はこの端末にインストールされていません。</string>
-    <string name="history_item_unavailable">その履歴は存在しないか、現在のモデルと一致しません。</string></resources>
+    <string name="history_item_unavailable">その履歴は存在しないか、現在のモデルと一致しません。</string>    <string name="upscale_send_to_ultrafix">UltraFix へ送る</string>
+    <string name="ultrafix_pick_model_title">UltraFix 用の SDXL モデルを選択</string>
+    <string name="ultrafix_pick_model_empty">ローカルに SDXL モデルがありません。まず SDXL DMD2 クラスのモデルをダウンロードしてください。</string>
+    <string name="ultrafix_local_only">UltraFix への引き渡しはローカルモードでのみ利用できます。</string>
+    <string name="ultrafix_pending_missing">引き継ぎ用の超解像画像が見つかりません。もう一度超解像してください。</string>
+    <string name="ultrafix_imported_too_small">画像は「結果」タブに読み込まれましたが、UltraFix にはまだ小さすぎます。先に長辺 1024 px 以上に拡大してください。</string>
+    <string name="ultrafix_handoff_failed">超解像画像の引き渡し用保存に失敗しました。もう一度お試しください。</string></resources>

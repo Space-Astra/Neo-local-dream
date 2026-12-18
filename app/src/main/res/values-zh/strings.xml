@@ -712,4 +712,10 @@
     <string name="remote_ip_copied">地址已复制</string>
     <string name="remote_recent_hosts">最近连接的主机</string>
     <string name="remote_host_remove">移除 %1$s</string>    <string name="gallery_model_unavailable">本机未安装模型 %1$s，无法跳转。</string>
-    <string name="history_item_unavailable">该历史记录已不存在或与当前模型不匹配。</string></resources>
+    <string name="history_item_unavailable">该历史记录已不存在或与当前模型不匹配。</string>    <string name="upscale_send_to_ultrafix">送入 UltraFix</string>
+    <string name="ultrafix_pick_model_title">选择用于 UltraFix 的 SDXL 模型</string>
+    <string name="ultrafix_pick_model_empty">本机没有已安装的 SDXL 模型，请先下载一个 SDXL DMD2 类模型。</string>
+    <string name="ultrafix_local_only">仅本地模式支持从超分页送入 UltraFix。</string>
+    <string name="ultrafix_pending_missing">交接的超分图片已不存在，请重新超分后再试。</string>
+    <string name="ultrafix_imported_too_small">图片已载入「结果」页，但尺寸还不足以运行 UltraFix。请先超分到长边 1024 以上。</string>
+    <string name="ultrafix_handoff_failed">暂存超分图片失败，请重试。</string></resources>
