@@ -2,6 +2,8 @@
 
 本文件面向参与 `Neo-local-dream`（基于 `xororz/local-dream` `3.0.0-alpha.8` 的维护与演进分支）开发的所有 AI Agent 与人类开发者。在修改任何代码前，请先阅读本手册及 [Project.md](./Project.md)。
 
+> **当前进度（2026-12-18 核对）**：Phase 0、Phase 1、Phase 2 已完成并提交，当前分支 `feat/phase2-catalog-download-v2`，树顶提交 `06996068`（Phase 0–2 均尚未合入 `master`）。下一阶段为 **Phase 3（生图工作台拆分与交互焕新）**，再往后是 **Phase 4（C++ ABI v6 / CI 交叉编译）**；详细路线图与交付清单见 [Project.md](./Project.md)。Phase 2 已于 2026-12-18 19:13 在普通 PowerShell 下用 `--rerun-tasks` 强制复跑全量验证：102 个任务全部执行、`BUILD SUCCESSFUL`、双变体各 13 个测试套件 46 个用例全绿、detekt 0 issue、两个 debug APK 重新产出。
+
 ---
 
 ## 1. 项目概况与运行模型
@@ -9,13 +11,17 @@
 - **仓库定位**：Android 端侧 AI 图像生成应用，支持 Snapdragon NPU（Qualcomm QNN HTP & Hexagon `ggml-hexagon`）、CPU/GPU（MNN / OpenCL）推理与局域网远程协同。
 - **核心架构**：
   - **Android UI & 服务层（Kotlin + Jetpack Compose + Material 3 Expressive）**：位于 `app/src/main/java/io/github/xororz/localdream/`。
-  - **原生推理后端（C++ 独立子进程）**：位于 `app/src/main/cpp/`，编译为 `libstable_diffusion_core.so`（实际为独立 ARM64 ELF 可执行文件，通过 `ProcessBuilder` 启动）与按需 `dlopen` 的 `libdit_engine.so`（基于 `happyyzy/stable-diffusion.cpp`）。两者通过本地 HTTP + SSE（端口 `8081`）通信。
+  - **原生推理后端（C++ 独立子进程）**：位于 `app/src/main/cpp/`，编译为 `libstable_diffusion_core.so`（实际为独立 ARM64 ELF 可执行文件，通过 `ProcessBuilder` 启动）与按需 `dlopen` 的 `libdit_engine.so`（基于 `happyyzy/stable-diffusion.cpp`）。两者通过本地 HTTP + SSE（端口 `8081`）通信。**Phase 0–2 未改动原生层，ABI 仍为 v5。**
 - **技术栈基线**：
   - `applicationId = "io.github.spaceastra.neolocaldream"`（可与原版 `io.github.xororz.localdream` 并存安装；代码 `namespace` 保持 `io.github.xororz.localdream` 以避免破坏性全量改包），应用名 `Neo Local Dream`，当前版本 `3.1.0-alpha.1` (`versionCode = 75`)
   - AGP `9.1.1` / Gradle `9.3.1` / Kotlin `2.3.21` / Compose BOM `2025.10.01` / Material3 `1.5.0-alpha20`
   - Room `2.8.4` + KSP `2.3.8` / Paging `3.3.6` / OkHttp `4.12.0` / Coil `2.4.0`
   - `minSdk = 28`、`compileSdk = 37`、`targetSdk = 37`、仅支持 `arm64-v8a`
   - Product Flavors：`basic`（GitHub 版，声明 `MANAGE_EXTERNAL_STORAGE`）与 `filter`（内置 `safety_checker.mnn`，不声明全盘存储权限）
+- **产品形态现状（Phase 0–2 之后）**：
+  - 紧凑屏底部 `NavigationBar` / 展开屏（≥600dp）`NavigationRail` 的一级导航：`Models`（模型与生图工作台）/ `Gallery`（全局历史）/ `Assets`（资产中心）/ `Tools`（独立设置页）。
+  - Room 数据库 **v4**：`generation_history` + `generation_presets`（提示词/参数预设）。
+  - 模型清单已声明式化：`app/src/main/assets/model_catalog.json` 收录 **28 款生图模型（含 7 款 Tier 1 新增）+ 2 款超分模型**，另有远程清单订阅与缓存。
 
 ---
 
@@ -23,14 +29,17 @@
 
 | 模块 | 路径 | 说明 |
 |---|---|---|
-| 应用入口与导航 | `app/src/main/java/io/github/xororz/localdream/MainActivity.kt`<br>`navigation/Navigation.kt` | Edge-to-Edge、历史迁移门控、NavHost 路由 |
-| 模型与配置 | `data/Model.kt`, `data/ModelConfig.kt`, `data/DitEngine.kt`, `data/DitResolution.kt`, `data/GenerationDefaults.kt` | 模型定义、芯片兼容判定、ConvRot 分流、默认参数合并 |
-| 存储与迁移 | `data/ModelStorage.kt`, `service/ModelMoveService.kt`, `utils/TempCleaner.kt` | 双根路径（`INTERNAL` / `Download/LocalDream`）、崩溃可恢复原子搬迁 |
-| 下载服务 | `service/ModelDownloadService.kt`, `utils/Http.kt` | 前台下载服务（单文件 ZIP / Upscaler / 多文件 DiT） |
+| 应用入口与导航 | `app/src/main/java/io/github/xororz/localdream/MainActivity.kt`<br>`navigation/Navigation.kt` | Edge-to-Edge、历史迁移门控、NavHost；一级目标枚举 `Models/Gallery/Assets/Tools`，600dp 断点切换底栏/侧栏，进入 `ModelRun`/`Upscale`/`RemoteLink` 时隐藏导航栏 |
+| 模型与配置 | `data/Model.kt`, `data/ModelConfig.kt`, `data/DitEngine.kt`, `data/DitResolution.kt`, `data/GenerationDefaults.kt`, `data/catalog/ModelCatalogModels.kt` | 模型定义、芯片兼容判定、ConvRot 分流、默认参数合并、清单数据模型 |
+| 声明式模型清单 | `app/src/main/assets/model_catalog.json`, `data/catalog/ModelCatalogParser.kt`, `data/catalog/ModelCatalogRepository.kt` | Schema 校验与 `backendType` 白名单（`sd15cpu/sd15npu/sdxl/sdxlmnn/anima/zimage/klein/qwen21/krea2turbo`）、相对路径防穿越；远程 HTTPS 订阅缓存到 `filesDir/catalog_cache/remote_catalog.json` |
+| 存储与迁移 | `data/ModelStorage.kt`, `data/storage/SharedComponentStore.kt`, `service/ModelMoveService.kt`, `utils/TempCleaner.kt` | 双根路径（`INTERNAL` / `Download/LocalDream`）；`models/`、`embeddings/`、`loras/`、`shared_blobs/` 同级并在 `MOVED_DIRS` 中一起迁移；去重池 `shared_blobs/<sharedKey>/<file>` + `shared_index.json`，硬链接→软链接→拷贝回退，引用计数回收 |
+| 下载服务 | `service/ModelDownloadService.kt`, `service/ModelDownloadEngine.kt`, `service/DownloadTransferHelpers.kt`, `service/DownloadNotificationHelper.kt`, `utils/Http.kt` | 前台下载服务：HTTP `Range` 字节级续传（206 追加 / 416 边界 / 服务端不支持时 200 回退全量）、单活跃有序队列、暂停/恢复/重试/取消、EMA 速度与 ETA、可选 HF Bearer Token（仅限受信任 HTTPS 域）、流式 SHA-256 |
+| 资产与预设 | `data/assets/AssetInventoryRepository.kt`, `data/assets/SafetensorsHeaderSniffer.kt`, `data/PresetRepository.kt`, `data/db/GenerationPresetEntity.kt`, `data/db/GenerationPresetDao.kt` | `Dispatchers.IO` 异步扫描 + 不可变 `StateFlow<AssetInventorySnapshot>`；只读 `.safetensors` 头部（≤2 MiB）识别 Embedding 架构；Room v4 提示词/参数预设库 |
 | 推理与远程服务 | `service/BackendService.kt`, `service/BackgroundGenerationService.kt`, `service/RemoteHostService.kt`, `remote/*` | 子进程期望态调谐、SSE 生成流、8808 控制面 + 8081 数据面 |
-| 历史数据库与备份 | `data/db/*`, `data/HistoryManager.kt`, `data/HistoryFilter.kt`, `data/HistoryBackup.kt` | Room v3、RawQuery 动态筛选、Paging 3、ZIP 备份恢复 |
-| 界面与组件 | `ui/screens/*`, `ui/components/*`, `ui/theme/*` | 模型列表、生图工作台、历史、超分、涂鸦、局部重绘、资产中心（规划） |
-| C++ 原生核心 | `app/src/main/cpp/src/*`, `app/src/main/cpp/dit/*`, `app/src/main/cpp/include/DitEngine.h` | QNN/MNN/Anima/DiT 推理管线与 ABI v5 桥接 |
+| 历史数据库与备份 | `data/db/*`, `data/HistoryManager.kt`, `data/HistoryFilter.kt`, `data/HistoryBackup.kt` | Room v4、RawQuery 动态筛选、Paging 3、ZIP 备份恢复 |
+| 界面与组件 | `ui/screens/*`, `ui/screens/assets/*`, `ui/screens/SettingsScreen.kt`, `ui/screens/CustomDitModelDialog.kt`, `ui/components/*`, `ui/theme/*` | 模型列表（已瘦身）、生图工作台（**待 Phase 3 拆分**）、全局历史、超分、涂鸦、局部重绘、独立设置页、资产中心（6 Tab：模型/下载/超分/插件/词表与预设/存储与缓存）、自定义 DiT 组装向导；`ui/theme/Color.kt` 已删除 |
+| 单元测试 | `app/src/test/java/io/github/xororz/localdream/**` | 每变体 13 个测试套件，覆盖 TempCleaner、降采样、HistoryFilter、Preset/ParamShare、Safetensors 嗅探、Room、顶层导航、ModelCatalog 解析、下载传输辅助、共享组件去重、自定义 DiT 组装等 |
+| C++ 原生核心 | `app/src/main/cpp/src/*`, `app/src/main/cpp/dit/*`, `app/src/main/cpp/include/DitEngine.h` | QNN/MNN/Anima/DiT 推理管线与 ABI v5 桥接（Phase 4 才动） |
 | 代码检查配置 | `app/detekt.yml`, `.editorconfig`, `app/build.gradle.kts` | ktlint `1.8.0` + Detekt `1.23.7`（`NoUnusedImports` 自动修正） |
 
 ---
@@ -41,68 +50,81 @@
 端侧 DiT / SDXL 推理子进程会占用数 GB 至 10+ GB 物理内存，JVM 堆每浪费几十 MB 都可能触发系统 LMKD 强杀推理进程。所有 UI 与数据变更必须遵守：
 1. **严禁主线程同步 I/O**：文件扫描、`file.length()`、`walkTopDown()`、`SharedPreferences` 频繁写入、流解码、`NetworkInterface` 遍历必须放到 `Dispatchers.IO`；不得在 `@Composable` 组合阶段直接读磁盘。
 2. **严禁高频状态在组合期读取**：
-   - 缩放/平移/呼吸动画/抽屉位移动画**必须**使用 lambda 重载 `.graphicsLayer { ... }` 或 `.offset { ... }`，禁止值参重载 `.graphicsLayer(scaleX = state.value)`。
+   - 缩放/平移/呼吸动画/滚动位移动画**必须**使用 lambda 重载 `.graphicsLayer { ... }` 或 `.offset { ... }`，禁止值参重载 `.graphicsLayer(scaleX = state.value)`。
    - 禁止在顶层巨型 Composable 中直接读取 `Animatable.value` 或 `collapsedFraction` 引发整屏重组。
 3. **严禁触控每帧拷贝全分辨率 Bitmap**：
-   - 涂鸦/局部重绘（`InpaintScreen`、`DrawScreen`）必须采用“已提交底层缓存 + 当前活动路径实时叠加”的双层架构，不得在指针移动事件中执行 `bitmap.copy()` 或重建 `BlurMaskFilter` / `PorterDuffXfermode`。
+   - 涂鸦/局部重绘（`InpaintScreen`、`DrawScreen`）必须采用“已提交底层缓存 + 当前活动路径实时叠加”的双层架构，不得在指针移动事件中执行 `bitmap.copy()` 或重建 `BlurMaskFilter` / `PorterDuffXfermode`。Phase 0 已按此重构，修改时不得回退。
 4. **严格约束图片解码与 Coil 缓存**：
    - 显示历史大图或超分图（最高可达 4K–8K）前必须做尺寸降采样（不超过安全展示上限及硬件纹理上限），禁止裸调 `BitmapFactory.decodeFile()` 直接送入 Compose Canvas 触发 `RecordingCanvas: trying to draw too large bitmap` 或 OOM。
    - Coil 内存缓存比例必须保持保守（建议 <= 12% 可用堆），列表项与缩略图必须指定目标尺寸与 `ContentScale.Crop` 并 `remember` `ImageRequest`；非透明缩略图优先使用 `RGB_565`。
 5. **保持状态容器与 ViewModel 边界**：
-   - 新增或重构页面禁止继续向 `ModelRunScreen`（当前 4,023 行）或 `ModelListScreen`（当前 3,969 行）堆砌代码；必须拆分为独立 `ViewModel` / `StateHolder` + 不可变 `@Immutable` UI State + 无状态子 Composable。
+   - **Phase 3 的首要目标就是拆分 `ModelRunScreen`（仍是 4,000 行级的巨型 Composable 单函数）**；Phase 1 已把设置抽屉与旧文件/Embedding 弹窗从 `ModelListScreen` 移出（拆到 `SettingsScreen.kt` 与 `ui/screens/assets/*`），不要回填。新增功能禁止继续往这两个文件里堆代码，必须用独立 `ViewModel` / `StateHolder` + 不可变 `@Immutable` UI State + 无状态子 Composable。
    - Paging 3 流必须通过 `cachedIn(viewModelScope)` 托管；多选集合必须用不可变 `Set<Long>`（$O(1)$ 查找）而非 `SnapshotStateList`。
+6. **资产页与下载页同样受约束**：`AssetInventoryRepository` 的磁盘遍历只在 `Dispatchers.IO` 上跑并复用内存快照，页面切换不重扫；下载进度必须是非阻塞顶部/底部状态条或内联卡片，禁止全屏阻塞遮罩。
 
 ### 3.2 原生二进制与 C++ 边界红线
 1. **`app/build.gradle.kts` 不包含 `externalNativeBuild`**：Gradle 打包不会编译 C++。原生二进制（`libstable_diffusion_core.so`、`libdit_engine.so`、`assets/qnnlibs/*`、`assets/ditlibs/*`）被 `.gitignore` 忽略且未提交到仓库。
 2. **明确区分“纯 Kotlin 能力”与“需改 C++ 能力”**：
-   - **纯 Kotlin 可实现**：UI/导航/资产页、声明式模型清单与远程源、Range 断点续传与队列下载、共享组件去重、自定义 DiT / 自定义 `.mnn`/`.bin` 超分模型导入、Anima 及现有 DiT 家族（`zimage`/`klein`/`qwen21`/`krea2turbo`）新权重变体适配。
-   - **必须改动并重编 C++**：接入多文本编码器新架构（FLUX.1 / Chroma / SD3.5）、DiT 运行时动态 LoRA、开放 DiT 自定义采样器/Guidance/CPU 回退、修改 HTTP 端点或 JSON 协议。
+   - **纯 Kotlin 可实现**：UI/导航/资产页、声明式模型清单与远程源、Range 断点续传与队列下载、共享组件去重、自定义 DiT / 自定义 `.mnn`/`.bin` 超分模型导入、Anima 及现有 DiT 家族（`zimage`/`klein`/`qwen21`/`krea2turbo`）新权重变体适配。**这些 Phase 1–2 已落地，继续扩展仍走纯 Kotlin。**
+   - **必须改动并重编 C++**：接入多文本编码器新架构（FLUX.1 / Chroma / SD3.5）、DiT 运行时动态 LoRA、开放 DiT 自定义采样器/Guidance/CPU 回退、修改 HTTP 端点或 JSON 协议。属于 Phase 4。
    - 严禁在 Kotlin 层向 C++ 发送后端未解析的假参数或指向不存在的 `--type` 枚举值。
 3. **ABI 版本强一致**：若修改 `app/src/main/cpp/include/DitEngine.h`，必须同步递增 `DIT_ENGINE_ABI_VERSION` 并同时重编 `libstable_diffusion_core.so` 与 `libdit_engine.so`。
 4. **保持 SDK 37 + `android.hardware.npu` 声明**：切勿随意降级 `targetSdk = 37` 或移除 `AndroidManifest.xml` 中的 `<uses-feature android:name="android.hardware.npu" android:required="false" />`，否则 Snapdragon 8 Elite Gen 6（SM8975 / HTP v85）会触发 FastRPC `error: 3`。
 
 ### 3.3 存储、目录与数据安全红线
-1. **统一通过 `ModelStorage` 获取模型域路径**：所有模型、共享组件、Embedding、LoRA、临时下载路径必须基于 `ModelStorage.root(context)` 派生，严禁硬编码 `context.filesDir` 拼接 `models/`。
-2. **保持兄弟目录契约**：`models/` 与 `embeddings/` 必须位于同一父目录下（原生后端从 `--model_dir` 向上两级定位 `embeddings/`）。
+1. **统一通过 `ModelStorage` 获取模型域路径**：所有模型、共享组件、Embedding、LoRA、临时下载路径必须基于 `ModelStorage.root(context)` 派生（`modelsDir` / `lorasDir` / `sharedBlobsDir` 等），严禁硬编码 `context.filesDir` 拼接 `models/`。
+2. **保持兄弟目录契约**：`models/`、`embeddings/`、`loras/`、`shared_blobs/` 必须位于同一父目录下（原生后端从 `--model_dir` 向上两级定位 `embeddings/`）；新增目录若需随存储迁移，必须加入 `ModelStorage.MOVED_DIRS` 并确认 `MoveJournal` 兼容。
 3. **兼顾大小写不敏感存储与跨挂载点**：
-   - `Location.DOWNLOADS`（`Download/LocalDream`）位于共享存储，文件系统忽略大小写（`ModelStorage.ignoresCase(context) == true`）且通常不支持 POSIX 硬链接/软链接；所有去重/链接逻辑必须提供面向共享存储的安全降级路径。
-   - `temp_downloads/` 必须与 `models/` 位于同一挂载点以保证 `renameTo()` 原子提交。
+   - `Location.DOWNLOADS`（`Download/LocalDream`）位于共享存储，文件系统忽略大小写（`ModelStorage.ignoresCase(context) == true`）且通常不支持 POSIX 硬链接/软链接；所有去重/链接逻辑必须提供面向共享存储的安全降级路径（当前为本地拷贝复用）。
+   - `temp_downloads/` 必须与 `models/` 位于同一挂载点以保证 `renameTo()` 原子提交；`.part` 断点文件只能在完成、校验或取消时按规则清理。
    - 任何涉及 `models/` 的读写必须遵守 `ModelStorage.unlessMoving` / `isBusy()` 并发互斥门控。
-4. **模型识别标记保持全局同步**：新增或修改任何模型目录标记（如 `ZIMAGE`/`KLEIN`/`QWEN_IMAGE_2_1`/`KREA_2_TURBO`/`ANIMA`/`SDXL`/`finished`/`npucustom`）时，必须同步更新：
-   - `ModelRepository.scanCustomModels()`
+4. **模型识别标记与清单保持全局同步**：新增或修改任何模型目录标记（如 `ZIMAGE`/`KLEIN`/`QWEN_IMAGE_2_1`/`KREA_2_TURBO`/`ANIMA`/`SDXL`/`finished`/`npucustom`）或清单条目时，必须同步检查：
+   - `ModelRepository.scanCustomModels()` 与 `data/Model.kt` 的保留 ID / 回退定义
    - `TempCleaner.isRecognizedModelEntry()`（**防止误删自定义模型！**）
+   - `app/src/main/assets/model_catalog.json`、`data/catalog/ModelCatalogParser.kt` 的 `backendType` 白名单
    - 资产扫描器与 `Model.isDitPackageDownloaded()` / 完整性校验器
-5. **Room 数据库严禁破坏性迁移**：`AppDatabase` 禁用 `fallbackToDestructiveMigration()`；每次表结构变更必须递增版本号并编写可测试的 `Migration(old, new)`（同时兼容 Android 9 / SQLite < 3.35 限制）。
-6. **尊重 Flavor 差异**：涉及 `MANAGE_EXTERNAL_STORAGE` 的功能仅在 `ModelStorage.isPublicStorageAvailable(context)` 为真时开放，不得污染 `filter` Flavor 的权限清单。
+   - 四语种 `strings.xml` 与对应 JUnit 测试
+5. **模型清单只写真数据**：`model_catalog.json` 中每个下载 URL 必须真实核验存在并与原生后端格式匹配，提供的 SHA-256 必须来自真实文件；严禁编造 HuggingFace 路径或哈希。
+6. **Room 数据库严禁破坏性迁移**：`AppDatabase` 禁用 `fallbackToDestructiveMigration()`；当前 `version = 4`（`MIGRATION_1_2` / `MIGRATION_2_3` / `MIGRATION_3_4`，`generation_presets` 表）。下一次表结构变更必须升到 v5 并编写 `MIGRATION_4_5`（兼容 Android 9 / SQLite < 3.35 限制）及迁移单测。
+7. **共享组件回收走引用计数**：删除/重命名模型时通过 `SharedComponentStore` 更新 `shared_index.json` 与引用计数，引用归零才回收；不得裸删 `shared_blobs/` 下的文件。
+8. **尊重 Flavor 差异**：涉及 `MANAGE_EXTERNAL_STORAGE` 的功能仅在 `ModelStorage.isPublicStorageAvailable(context)` 为真时开放，不得污染 `filter` Flavor 的权限清单。
 
 ---
 
-## 4. 已知历史缺陷清单（优先修复 / 严禁复发）
+## 4. 历史缺陷与修复状态
 
-改动相关文件时请重点核对以下已确认的问题（详见 `Project.md` Phase 0）：
-1. **`TempCleaner` 高危误删**：`TempCleaner.isRecognizedModelEntry()` 仅识别 `finished`/`npucustom`/`SDXL`，漏掉 `ANIMA`/`ZIMAGE`/`KLEIN`/`QWEN_IMAGE_2_1`/`KREA_2_TURBO`，会误删内部存储中的自定义 DiT/Anima 模型；另漏清 `dit_references.json`。
-2. **`InpaintScreen` 卡顿与内存抖动**：触控移动每帧全图 `Bitmap.copy()`。
-3. **`UpscaleScreen` 泄漏与绕过服务**：清理临时缓存漏删 `.png`；绕过 `BackendService` 自管裸 `ProcessBuilder` 进程与裸线程。
-4. **全局历史页交互 Bug**：`HistoryFilterSheet` 重置不清除 `modelIds`；`hasAdvancedFilters()` 漏判 `modelIds`；`ModelRunScreen` 历史大图预览缺少删除按钮；多选底栏遮挡最后一行。
-5. **其他边界缺陷**：`GenerationPreferences.clearPreferencesForModel()` 漏删 `ultrafix_quality_denoise`；`CustomModelDialog` 缺少 `verticalScroll` 且允许重复选同一 LoRA 引发 Compose `key` 崩溃；`CropImageScreen` 反射读取 `cropify` 私有字段在 Release R8 混淆下有崩溃风险；多处 UI 文案硬编码未走 `strings.xml`（四语种 `en`/`zh`/`ja`/`ko` 必须保持 100% Key 对齐）。
+### 4.1 Phase 0（`092b5e7`）已修复，严禁复发
+1. **`TempCleaner` 高危误删**：`isRecognizedModelEntry()` 已识别 `ANIMA`/`ZIMAGE`/`KLEIN`/`QWEN_IMAGE_2_1`/`KREA_2_TURBO` 等标记，并清理 `dit_references.json`。
+2. **`InpaintScreen` / `DrawScreen` 卡顿**：每帧整图 `Bitmap.copy()` 与全量重绘已改为双层增量绘制。
+3. **`UpscaleScreen` 临时文件泄漏**：清理逻辑已补 `.png`。
+4. **`GenerationPreferences.clearPreferencesForModel()` 漏删**：已改为按 `<modelId>_` 前缀清理该模型全部偏好，新增键无需再逐个登记。
+5. **全局历史页交互 Bug**：`HistoryFilterSheet` 重置清 `modelIds`、`hasAdvancedFilters()` 计入 `modelIds`、历史大图预览删除按钮、多选底栏底部留白；Phase 1 又给 `HistoryScreen` 增加 `isTopLevel` 适配顶层 Tab。
+6. **`CustomModelDialog`**：补齐纵向滚动、禁止重复选同一 LoRA（防 Compose `key` 崩溃），并打通持久化 `loras/` 库快选。
+7. **内存与解码**：`LocalDreamApplication` 自定义 Coil `ImageLoaderFactory`（内存上限 + `RGB_565`）与安全降采样解码器已就位。
+
+### 4.2 仍然已知 / 留给后续阶段
+1. **`CropImageScreen` 反射风险未消除**：仍通过反射读取 `cropify` 的 `frameRect$delegate` / `imageRect$delegate` 私有字段，Release R8 混淆下有崩溃风险，需在 Phase 3 改为稳定方案或补 keep 规则。
+2. **`ModelRunScreen` 未拆分**：仍是巨型单函数，参数摘要条、数值直输、页内停止生成、非阻塞加载进度等交互升级属于 Phase 3。
+3. **`UpscaleScreen` 仍待接入 `BackendService`**：彻底移除私有裸 `ProcessBuilder` 进程、卷帘对比、一键重置缩放属于 Phase 3。
+4. **`DrawScreen` 直触默认模式 / Redo / 分段撤销**与 **`InpaintScreen` 清空/反选/重置视图**属于 Phase 3。
+5. **`RemoteScreen` IP 复制/二维码/主机记忆**属于 Phase 3；**DiT 运行时 LoRA、多文本编码器、自定义采样器**属于 Phase 4（需改 C++）。
 
 ---
 
 ## 5. 开发、检查与构建工作流
 
-### 5.1 本机环境检查（Windows PowerShell 5.1）
-- 当前已探测本机工具链：JDK `17`（`C:\Tools\Java\jdk-17`）、Android SDK（`C:\Tools\Android\Sdk`，当前含 `platforms/android-35`、`build-tools 34/35`、`ndk 27.2.12479018`）。
-- **构建前置缺口提醒**：
-  1. 项目 `compileSdk = 37` / `targetSdk = 37`，本地运行 Gradle 编译前需通过 Android SDK Manager 安装 `platforms;android-37`（及对应新版 `build-tools`）。
-  2. 若要构建可真机推理的 APK，需将预编译原生二进制放置到：
-     - `app/src/main/jniLibs/arm64-v8a/libstable_diffusion_core.so`
-     - `app/src/main/jniLibs/arm64-v8a/libdit_engine.so`
-     - `app/src/main/assets/qnnlibs/*.so`
-     - `app/src/main/assets/ditlibs/libggml-htp-v{73,75,79,81,85}.so`
-     （可从对应 `3.0.0-alpha.8` 官方 Release APK 解压提取，或在 Linux + QAIRT 2.51 + Hexagon SDK 6.7 + NDK r28/r29 环境下执行 `app/src/main/cpp/build.sh` 与 `dit/build.sh` 编译。）
+### 5.1 本机环境
+- **JDK 17**：`C:\Tools\Java\jdk-17`（`JAVA_HOME`）。
+- **Android SDK**：已具备 `compileSdk = 37` 所需平台与 build-tools（Phase 1/2 均在本机实际产出 `assembleBasicDebug` / `assembleFilterDebug` APK）；具体 SDK 根路径以本机 `ANDROID_HOME` / `ANDROID_SDK_ROOT` 或用户级 `local.properties` 为准（`local.properties` 不入库）。
+- **原生二进制仍不入库**：仓库不含 `jniLibs/`、`assets/qnnlibs/`、`assets/ditlibs/`。若要让 APK 具备真机推理能力，需将预编译原生二进制放置到：
+  - `app/src/main/jniLibs/arm64-v8a/libstable_diffusion_core.so`
+  - `app/src/main/jniLibs/arm64-v8a/libdit_engine.so`
+  - `app/src/main/assets/qnnlibs/*.so`
+  - `app/src/main/assets/ditlibs/libggml-htp-v{73,75,79,81,85}.so`
+  （可从对应 `3.0.0-alpha.8` 官方 Release APK 解压提取，或在 Linux + QAIRT 2.51 + Hexagon SDK 6.7 + NDK r28/r29 环境下执行 `app/src/main/cpp/build.sh` 与 `dit/build.sh` 编译。）
 
 ### 5.2 每次改动后的必跑验证命令
-在具备对应 Android SDK Platform 后，任何 Kotlin 代码提交前必须保证以下任务全绿：
+任何 Kotlin 代码提交前必须保证以下任务全绿：
 ```powershell
 # 1. Kotlin 代码格式检查（ktlint 1.8.0）
 .\gradlew.bat ktlintCheck
@@ -113,20 +135,42 @@
 # 3. 本地 JVM 单元测试（basic 与 filter 变体）
 .\gradlew.bat testBasicDebugUnitTest testFilterDebugUnitTest
 
-# 4. 校验可编译性（basicDebug / filterDebug）
+# 4. 可编译性与打包校验（basicDebug / filterDebug）
 .\gradlew.bat assembleBasicDebug assembleFilterDebug
 ```
 > 若遇到格式问题，可先运行 `.\gradlew.bat ktlintFormat` 与 Detekt autoCorrect，再复跑检查。
+> 产物位置：单测 XML 在 `app/build/test-results/test{Basic,Filter}DebugUnitTest/`；Detekt 报告在 `app/build/reports/detekt/detekt.xml`；APK 在 `app/build/outputs/apk/{basic,filter}/debug/`。
 
-### 5.3 编码与测试约定
-- **多语言同步**：任何新增用户可见文本必须同时写入 `values/strings.xml`、`values-zh/strings.xml`、`values-ja/strings.xml`、`values-ko/strings.xml`，禁止在 Kotlin 代码中硬编码业务文案或 Toast。
-- **单测补齐要求**：每新增核心逻辑模块（`ModelCatalog` 解析与校验、共享组件去重、Range 下载与队列、资产空间扫描、`HistoryFilter`、Preset 序列化、Room Migration）必须配套编写 JUnit 4 单元测试放于 `app/src/test/`。
+### 5.3 Windows 构建常见坑（2026-12-13 实测）
+1. **`gradle-9.3.1-bin.zip.lck … 拒绝访问`**：Gradle Wrapper 的发行版锁被其他 Gradle/IDE/残留进程占用。先停掉其他构建或 Gradle daemon，再重跑；也可在正常终端直接调用已解压发行版，绕开 wrapper 锁：
+   ```powershell
+   & "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9.3.1-bin\23ovyewtku6u96viwx3xl3oks\gradle-9.3.1\bin\gradle.bat" -p F:\Neo-local-dream ktlintCheck detekt testBasicDebugUnitTest testFilterDebugUnitTest assembleBasicDebug assembleFilterDebug
+   ```
+2. **受限沙箱里跑 Gradle 会假失败**：若终端被沙箱限制写 `%USERPROFILE%\.gradle`，会报 `native-platform.dll.lock` 拒绝访问或 `Failed to load native library 'native-platform.dll' for Windows 11 amd64`。此时应改用普通 PowerShell 终端，不要删除全局缓存、不要用绕过沙箱的开关。曾把 `GRADLE_USER_HOME` 指到工作区 `.gradle-home/`（已写入 `.gitignore`），native-platform 仍可能加载失败，不作为常规方案；**任何情况下都不要提交 `.gradle-home/` 或构建缓存**。
+3. **跨命令的环境变量**：`set VAR=...` 只在当前 cmd 进程有效；PowerShell 里要在同一条命令内写 `$env:GRADLE_USER_HOME='...'; .\gradlew.bat ...`。
+
+### 5.4 编码与测试约定
+- **多语言同步**：任何新增用户可见文本必须同时写入 `values/strings.xml`、`values-zh/strings.xml`、`values-ja/strings.xml`、`values-ko/strings.xml`，禁止在 Kotlin 代码中硬编码业务文案或 Toast。Phase 2 结束时四份 `strings.xml` 为 572 条 Key 对齐，后续改动必须保持对齐。
+- **单测补齐要求**：每新增核心逻辑模块必须配套编写 JUnit 4 单元测试放于 `app/src/test/`。当前基线（2026-12-18 复跑全绿）：**双变体各 13 个测试套件、各 46 个用例**；Phase 2 新增 4 个测试类共 15 个用例——`data/catalog/ModelCatalogParserTest`(5)、`service/DownloadTransferHelpersTest`(5)、`data/storage/SharedComponentStoreTest`(3)、`ui/screens/CustomDitAssemblyHelperTest`(2)；Phase 1 新增 `SafetensorsHeaderSnifferTest`(5)、`TopLevelNavigationTest`(2)、`PresetAndParamShareTest` 等。
 - **外部模型 URL 核实原则**：写入 `model_catalog.json` 或代码中的任何模型下载地址，**必须经过真实仓库核验确认文件存在且与原生后端格式匹配**，严禁猜测或虚构 HuggingFace 路径。
+- **验证诚实原则（给 AI Agent）**：汇报「构建成功 / 测试通过」必须有真实的命令输出或构建产物（测试 XML、detekt 报告、APK）为证；只做了「语法看起来对」的检查必须明说未编译验证，不允许把推断写成结果，也不允许把不存在的文件写进交付清单。
 
 ---
 
 ## 6. 分支与提交协作约定
 
-- 建议采用特性分支开发（如 `feat/phase0-stability`、`feat/asset-center`、`feat/model-catalog-v2`、`feat/ui-refresh`），单次 PR / Commit 聚焦一个阶段内的单一目标。
-- Commit 信息沿用 Conventional Commits：`feat:`、`fix:`、`perf:`、`refactor:`、`docs:`、`test:`、`chore:`。
-- 每次阶段完成时同步更新 [Project.md](./Project.md) 中的进度状态表，保持文档与代码真实状态一致。
+### 6.1 已完成的分支与提交（截至 2026-12-18）
+| 阶段 | 分支 | 提交（从旧到新） |
+|---|---|---|
+| Phase 0 | `feat/phase0-stability-perf` | `092b5e7` feat(phase0) 独立包名、数据安全与绘制/Coil 优化 |
+| Phase 1 | `feat/phase1-nav-asset-center`（从 Phase 0 切出） | `3b163e3` Room v4 预设、持久 `loras/`、自定义超分、`AssetInventoryRepository`；`b5cfc78` 自适应一级导航、资产中心、独立 `SettingsScreen` |
+| Phase 2 | `feat/phase2-catalog-download-v2`（从 Phase 1 切出，**当前 HEAD**） | `3f341b7` ModelCatalog 与内置清单/远程订阅；`6066db2` SharedComponentStore；`3f14a1b` 下载引擎 v2；`06996068` Tier 1 新模型、精度变体选择、自定义 DiT 组装向导 |
+
+- 三条阶段分支是线性叠放的，**均未合并到 `master`**；`master` 仍停在 fork 上游基线 `acc081e`。
+- Phase 2 历史中出现过一次 reset + recommit：`e054a87`、`5881e22`、`e3e07fa` 是已被替换的旧提交，**以 `06996068` 为准**，不要引用或 cherry-pick 那几个哈希。
+
+### 6.2 下一步与规范
+- **Phase 3 建议从当前 HEAD 切 `feat/phase3-workbench`（或同类命名）**，范围见 Project.md：拆 `ModelRunScreen` 为 `ViewModel` + 不可变 State + 轻量组件、参数摘要芯片条与数值直输、页内停止生成/ETL 进度、非阻塞加载、显性 UltraFix 入口、全局图库复现联动、`UpscaleScreen` 接入 `BackendService` + 卷帘对比、`DrawScreen`/`InpaintScreen`/`RemoteScreen` 交互升级。Phase 3 仍为纯 Kotlin，不要顺手改 `app/src/main/cpp`。
+- **Phase 4 单独开线**：C++ ABI v6、CI 交叉编译，需 Linux 工具链。
+- 单次 PR / Commit 聚焦一个阶段内的单一目标；Commit 信息沿用 Conventional Commits：`feat:`、`fix:`、`perf:`、`refactor:`、`docs:`、`test:`、`chore:`。
+- 每次阶段完成时同步更新 [Project.md](./Project.md) 中的进度状态表与本文件的进度/路径说明，保持文档与代码真实状态一致；合并前复跑 5.2 全量验证并做真机冒烟。

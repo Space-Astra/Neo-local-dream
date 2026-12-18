@@ -1,7 +1,29 @@
-﻿# Project.md — Neo-Local-Dream 深度架构分析、性能方案与演进蓝图
+# Project.md — Neo-Local-Dream 深度架构分析、性能方案与演进蓝图
 
 > **当前基线**：基于 `xororz/local-dream` `3.0.0-alpha.8`（commit `acc081e`）演进，已启用独立包名 `io.github.spaceastra.neolocaldream`（`Neo Local Dream`，`3.1.0-alpha.1` / `versionCode = 75`），支持与原版并存安装。  
 > **维护目标**：在上游停止更新的背景下，持续优化端侧生图交互体验、建立可扩展的新模型下载与适配体系、打造统一资产管理中心，并在全流程严守移动端 RAM 与帧率性能底线。
+
+---
+
+## 0. 当前进度快照（2026-12-18 复核）
+
+> 本节是路线图的实时索引；下方第 4 节各阶段行的状态以本节为准。详细工程规范、红线与构建坑见 [Agent.md](./Agent.md)。
+
+| 阶段 | 状态 | 分支 / 提交 | 一句话成果 | 验证状态 |
+|---|---|---|---|---|
+| **Phase 0** 止血修复、测试基建与性能底座 | ✅ 已交付 | `feat/phase0-stability-perf` @ `092b5e7` | 独立包名；修 `TempCleaner` 误删、超分临时文件泄漏、历史筛选与对话框缺陷、偏好清理漏键；Coil 内存上限与降采样；`Inpaint/Draw` 双层增量绘制；首批 JUnit 单测 | Antigravity 当时报告 ktlintCheck / detekt / 双变体单测 / assemble 全绿（未单独留档复核） |
+| **Phase 1** 响应式一级导航 + 统一资产管理中心 | ✅ 已交付 | `feat/phase1-nav-asset-center` @ `3b163e3` → `b5cfc78` | Room v4（`MIGRATION_3_4` 新增 `generation_presets`）、持久 `loras/`、自定义 `.mnn/.bin` 超分、异步 `AssetInventoryRepository`；`Models/Gallery/Assets/Tools` 一级导航（600dp 切底栏/侧栏）、独立 `SettingsScreen`、`AssetsScreen` 六大 Tab 与存储仪表盘；四语种 strings 对齐 | 交付时四项 Gradle 任务退出码 0（`task-358`）；本机人工核对过路由、页面文件、DB v4、分支头与 strings 抽查 |
+| **Phase 2** 声明式模型清单、下载引擎 v2、新模型 Tier 1 | ✅ 代码与构建已验收 | `feat/phase2-catalog-download-v2` @ `3f341b7` → `6066db2` → `3f14a1b` → `06996068`（**当前 HEAD**） | `model_catalog.json`（28 生图 + 2 超分，含 7 款经核验的 Tier 1 新模型）+ 远程订阅与严格校验；Range 续传/队列/暂停恢复/EMA+ETA/HF Token/SHA-256；`SharedComponentStore` 去重池与引用计数回收；精度变体自选、`CustomDitModelDialog` 自定义 DiT 组装向导；新增 4 个测试类 15 个用例 | **实测通过（2026-12-18 19:10–19:13 在本机普通 PowerShell 用 `--rerun-tasks` 强制重跑）**：`ktlintCheck`、`detekt`、`testBasicDebugUnitTest`、`testFilterDebugUnitTest`、`assembleBasicDebug`、`assembleFilterDebug` 共 **102 个任务全部实际执行**（非缓存），`BUILD SUCCESSFUL in 3m 10s`、退出码 0；双变体各 13 个测试套件、**各 46 个用例**，`failures=0 errors=0 skipped=0`；`detekt.xml` 为空报告（0 issue）；两个 debug APK 于 19:13 重新产出（basic 81,638,367 字节、filter 92,684,266 字节）。**真机推理与界面手感未测**（仓库未含原生推理二进制，APK 为 debug 签名） |
+| **Phase 3** 生图工作台重构与交互焕新 | ⬜ 未开始（下一步） | 建议从当前 HEAD 切 `feat/phase3-workbench` | 见下方路线图：拆 `ModelRunScreen`、参数摘要条与数值直输、页内停止生成、非阻塞加载、显性 UltraFix、全局图库复现联动、`UpscaleScreen` 接入 `BackendService` + 卷帘对比、`DrawScreen`/`InpaintScreen`/`RemoteScreen` 升级、消除 `CropImageScreen` 反射风险 | — |
+| **Phase 4** 原生 C++ 引擎与 CI（Tier 2） | ⬜ 远期规划 | 独立线 | `DitEngine` ABI v6（多文本编码器解锁 FLUX.1/Chroma/SD3.5、运行时动态 LoRA、采样器/Guidance/CPU 回退）、GitHub Actions 交叉编译流水线 | — |
+
+**验收口径与复跑方式**
+
+- 三个阶段的提交呈线性叠放（`092b5e7` → `3b163e3` → `b5cfc78` → `3f341b7` → `6066db2` → `3f14a1b` → `06996068`），**均未合入 `master`**。Phase 2 曾被 reset + recommit，`e054a87`、`5881e22`、`e3e07fa` 为被替换的旧提交，不要引用。
+- 产物证据位置：单测 `app/build/test-results/testBasicDebugUnitTest/` 与 `testFilterDebugUnitTest/`；Detekt `app/build/reports/detekt/detekt.xml`；APK `app/build/outputs/apk/basic/debug/NeoLocalDream_armv8a_3.1.0-alpha.1.apk` 与 `app/build/outputs/apk/filter/debug/NeoLocalDream_armv8a_3.1.0-alpha.1_with_filter.apk`。
+- 在普通 PowerShell 终端（非受限沙箱）复跑：`.\gradlew.bat ktlintCheck detekt testBasicDebugUnitTest testFilterDebugUnitTest assembleBasicDebug assembleFilterDebug`；若遇 wrapper `.lck` 占用或 native-platform 加载失败的说明见 Agent.md 第 5.3 节。
+- **2026-12-18 19:13 复核结论**：对当前 HEAD `06996068` 执行 `.\gradlew.bat --no-daemon --rerun-tasks ktlintCheck detekt testBasicDebugUnitTest testFilterDebugUnitTest assembleBasicDebug assembleFilterDebug`，102 个任务全部重新执行、`BUILD SUCCESSFUL`、退出码 0。此前 12-13 在 Antigravity 沙箱内未留档 `ktlintCheck`/`assemble` 日志的疑点就此消除；Phase 2 现在具备可复现的完整绿色验证记录。
+- 合并前建议：全量复跑四项任务、把官方/自编原生二进制注入 `jniLibs` 与 `assets` 后装机做一次冒烟（生成、下载续传、资产页清理、自定义 DiT/超分导入）。
 
 ---
 
