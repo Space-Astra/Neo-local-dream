@@ -718,4 +718,9 @@
     <string name="ultrafix_local_only">仅本地模式支持从超分页送入 UltraFix。</string>
     <string name="ultrafix_pending_missing">交接的超分图片已不存在，请重新超分后再试。</string>
     <string name="ultrafix_imported_too_small">图片已载入「结果」页，但尺寸还不足以运行 UltraFix。请先超分到长边 1024 以上。</string>
-    <string name="ultrafix_handoff_failed">暂存超分图片失败，请重试。</string></resources>
+    <string name="ultrafix_handoff_failed">暂存超分图片失败，请重试。</string>    <string name="model_search_placeholder">按名称或关键词搜索模型</string>
+    <string name="model_filter_all">全部</string>
+    <string name="model_filter_installed">已安装</string>
+    <string name="model_filter_downloadable">可下载</string>
+    <string name="model_filter_no_match">没有符合当前搜索条件的模型。</string>
+    <string name="model_filter_clear">清除筛选</string></resources>

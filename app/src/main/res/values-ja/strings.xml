@@ -718,4 +718,9 @@
     <string name="ultrafix_local_only">UltraFix への引き渡しはローカルモードでのみ利用できます。</string>
     <string name="ultrafix_pending_missing">引き継ぎ用の超解像画像が見つかりません。もう一度超解像してください。</string>
     <string name="ultrafix_imported_too_small">画像は「結果」タブに読み込まれましたが、UltraFix にはまだ小さすぎます。先に長辺 1024 px 以上に拡大してください。</string>
-    <string name="ultrafix_handoff_failed">超解像画像の引き渡し用保存に失敗しました。もう一度お試しください。</string></resources>
+    <string name="ultrafix_handoff_failed">超解像画像の引き渡し用保存に失敗しました。もう一度お試しください。</string>    <string name="model_search_placeholder">モデル名やキーワードで検索</string>
+    <string name="model_filter_all">すべて</string>
+    <string name="model_filter_installed">インストール済み</string>
+    <string name="model_filter_downloadable">ダウンロード可</string>
+    <string name="model_filter_no_match">現在の検索条件に一致するモデルはありません。</string>
+    <string name="model_filter_clear">フィルターをクリア</string></resources>

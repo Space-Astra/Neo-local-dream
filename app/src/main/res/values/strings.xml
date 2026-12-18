@@ -729,4 +729,9 @@
     <string name="ultrafix_local_only">Sending to UltraFix is only available in local mode.</string>
     <string name="ultrafix_pending_missing">The handed-off upscaled image is no longer available. Please upscale again.</string>
     <string name="ultrafix_imported_too_small">The image is loaded on the Result tab but is still too small for UltraFix. Upscale it above 1024 px first.</string>
-    <string name="ultrafix_handoff_failed">Could not stage the upscaled image for UltraFix. Please try again.</string></resources>
+    <string name="ultrafix_handoff_failed">Could not stage the upscaled image for UltraFix. Please try again.</string>    <string name="model_search_placeholder">Search models by name or keyword</string>
+    <string name="model_filter_all">All</string>
+    <string name="model_filter_installed">Installed</string>
+    <string name="model_filter_downloadable">Downloadable</string>
+    <string name="model_filter_no_match">No models match the current search.</string>
+    <string name="model_filter_clear">Clear filters</string></resources>

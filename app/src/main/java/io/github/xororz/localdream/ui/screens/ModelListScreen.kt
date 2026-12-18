@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -69,6 +70,8 @@ import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
 import io.github.xororz.localdream.ui.components.SmoothCircularWavyProgressIndicator
 import io.github.xororz.localdream.ui.components.SmoothLinearWavyProgressIndicator
+import io.github.xororz.localdream.ui.screens.models.ModelInstallFilter
+import io.github.xororz.localdream.ui.screens.models.ModelListFilterStateHolder
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.LogCapture
 import java.io.BufferedOutputStream
@@ -247,6 +250,8 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
     // once and kept in sync as the user pins/unpins/renames.
     var pinnedIds by remember { mutableStateOf(PinnedModels.get(context)) }
     var renameTarget by remember { mutableStateOf<Model?>(null) }
+    // Search box + install-status chip state for each model page.
+    val filterHolder = remember { ModelListFilterStateHolder() }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scrollBehavior =
@@ -841,6 +846,65 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
+            val filterState = filterHolder.state
+            OutlinedTextField(
+                value = filterState.query,
+                onValueChange = { filterHolder.setQuery(it) },
+                placeholder = { Text(stringResource(R.string.model_search_placeholder)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                    )
+                },
+                trailingIcon = if (filterState.query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { filterHolder.setQuery("") }) {
+                            Icon(
+                                imageVector = Icons.Default.Clear,
+                                contentDescription = stringResource(R.string.model_filter_clear),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ModelInstallFilter.entries.forEach { filter ->
+                    FilterChip(
+                        selected = filterState.installFilter == filter,
+                        onClick = { filterHolder.setInstallFilter(filter) },
+                        label = {
+                            Text(
+                                text = stringResource(
+                                    when (filter) {
+                                        ModelInstallFilter.ALL -> R.string.model_filter_all
+
+                                        ModelInstallFilter.INSTALLED ->
+                                            R.string.model_filter_installed
+
+                                        ModelInstallFilter.DOWNLOADABLE ->
+                                            R.string.model_filter_downloadable
+                                    },
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
             PrimaryTabRow(
                 selectedTabIndex = pagerState.currentPage,
                 modifier = Modifier.fillMaxWidth(),
@@ -867,11 +931,12 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                 state = pagerState,
                 modifier = Modifier.weight(1f),
             ) { page ->
-                val models = when (page) {
+                val allModels = when (page) {
                     0 -> cpuModels
                     1 -> npuModels
                     else -> ditModels
                 }
+                val models = filterHolder.filtered(allModels)
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -998,16 +1063,26 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                                         modifier = Modifier.size(48.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    val filterActive = filterHolder.state.isActive
                                     Text(
-                                        text = when (page) {
-                                            0 -> stringResource(R.string.no_cpu_models)
-                                            1 -> stringResource(R.string.no_npu_models)
-                                            else -> stringResource(R.string.no_dit_models)
+                                        text = if (filterActive) {
+                                            stringResource(R.string.model_filter_no_match)
+                                        } else {
+                                            when (page) {
+                                                0 -> stringResource(R.string.no_cpu_models)
+                                                1 -> stringResource(R.string.no_npu_models)
+                                                else -> stringResource(R.string.no_dit_models)
+                                            }
                                         },
                                         style = MaterialTheme.typography.bodyLarge,
                                         textAlign = TextAlign.Center,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    if (filterActive) {
+                                        TextButton(onClick = { filterHolder.clear() }) {
+                                            Text(stringResource(R.string.model_filter_clear))
+                                        }
+                                    }
                                 }
                             }
                         }
