@@ -80,7 +80,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.DropdownMenu
@@ -169,8 +168,10 @@ import io.github.xororz.localdream.ui.components.ZoomableImageOverlay
 import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationBatchRequest
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationBatchRunner
+import io.github.xororz.localdream.ui.screens.modelrun.GenerationErrorBanner
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressCard
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressUiState
+import io.github.xororz.localdream.ui.screens.modelrun.ModelLoadingBanner
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
 import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
@@ -2129,42 +2130,7 @@ fun ModelRunScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Non-blocking model load status: prompts, presets and history stay
-            // usable while the backend warms up; only generation is gated.
-            AnimatedVisibility(
-                visible = isCheckingBackend,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.loading_model),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(
-                                text = stringResource(R.string.loading_model_banner_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
+            ModelLoadingBanner(visible = isCheckingBackend)
             AnimatedVisibility(
                 visible = intermediateBitmap == null,
                 enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
@@ -2631,38 +2597,10 @@ fun ModelRunScreen(
                     }
                 }
             }
-            AnimatedVisibility(
-                visible = errorMessage != null,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                errorMessage?.let { msg ->
-                    Card(
-                        onClick = { errorMessage = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                Icons.Default.Error,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                msg,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
-            }
+            GenerationErrorBanner(
+                message = errorMessage,
+                onDismiss = { errorMessage = null },
+            )
             GenerationProgressCard(
                 state = GenerationProgressUiState(
                     visible = isRunning,
