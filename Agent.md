@@ -2,7 +2,7 @@
 
 本文件面向参与 `Neo-local-dream`（基于 `xororz/local-dream` `3.0.0-alpha.8` 的维护与演进分支）开发的所有 AI Agent 与人类开发者。在修改任何代码前，请先阅读本手册及 [Project.md](./Project.md)。
 
-> **当前进度（2026-12-18 20:05 核对）**：Phase 0、Phase 1、Phase 2 已完成并提交；当前分支 `feat/phase3-workbench`（从 Phase 2 HEAD `2a87e61` 切出；Phase 0–3 均尚未合入 `master`）。**Phase 3（生图工作台拆分与交互焕新）进行中**，已交付 6 个代码/配置提交：`3937510`（提示词页参数摘要芯片条、数值直输+滑块 BottomSheet、预设快捷选择、进度卡停止按钮与 ETA、模型加载非阻塞顶部横幅）、`184de74`（显性 UltraFix 导入卡片 + 不可用原因引导 + 一键 CFG 1.0）、`a92855f`（Draw 默认直触/Redo/按抬笔分段撤销/紧凑带标签工具栏；Inpaint 清空/反选蒙版/重置视图/色环提示）、`364086a`（UpscaleScreen 改走 BackendService + 卷帘对比 + 重置缩放）、`d044dca`（RemoteScreen IP 复制/最近主机记忆；cropify keep 规则按 javap 结果补注释）、`de704f7`（全局图库→对应模型复现参数/送入 img2img/预载历史图直达超分；抽出 `applyReproducedParams`）。**Phase 3 尚未完成**：`ModelRunScreen`/`ModelListScreen` 巨型函数拆分、`ModelListScreen` 检索/筛选/非阻塞下载打磨、Upscale 结果发往 UltraFix、RemoteScreen 二维码、cropify 去反射或 release 验证。详细状态见 [Project.md](./Project.md)。
+> **当前进度（2026-12-18 20:05 核对）**：Phase 0、Phase 1、Phase 2 已完成并提交；当前分支 `feat/phase3-workbench`（从 Phase 2 HEAD `2a87e61` 切出；Phase 0–3 均尚未合入 `master`）。**Phase 3（生图工作台拆分与交互焕新）进行中**，已交付 7 个代码/配置提交：`3937510`（提示词页参数摘要芯片条、数值直输+滑块 BottomSheet、预设快捷选择、进度卡停止按钮与 ETA、模型加载非阻塞顶部横幅）、`184de74`（显性 UltraFix 导入卡片 + 不可用原因引导 + 一键 CFG 1.0）、`a92855f`（Draw 默认直触/Redo/按抬笔分段撤销/紧凑带标签工具栏；Inpaint 清空/反选蒙版/重置视图/色环提示）、`364086a`（UpscaleScreen 改走 BackendService + 卷帘对比 + 重置缩放）、`d044dca`（RemoteScreen IP 复制/最近主机记忆；cropify keep 规则按 javap 结果补注释）、`de704f7`（全局图库→对应模型复现参数/送入 img2img/预载历史图直达超分；抽出 `applyReproducedParams`）、`18b4b07`（超分结果→选择本地 SDXL 模型→暂存 PNG→运行页一次性接管并打开 UltraFix 确认框；仅 CFG≠1 自动应用 1.0，尺寸不足落结果页提示先超分；仅本地模式）。**Phase 3 尚未完成**：`ModelRunScreen`/`ModelListScreen` 巨型函数拆分、`ModelListScreen` 检索/筛选/非阻塞下载打磨、RemoteScreen 二维码、cropify 去反射或 release 验证。详细状态见 [Project.md](./Project.md)。
 
 ---
 
@@ -22,7 +22,7 @@
   - 紧凑屏底部 `NavigationBar` / 展开屏（≥600dp）`NavigationRail` 的一级导航：`Models`（模型与生图工作台）/ `Gallery`（全局历史）/ `Assets`（资产中心）/ `Tools`（独立设置页）。
   - Room 数据库 **v4**：`generation_history` + `generation_presets`（提示词/参数预设）。
   - 模型清单已声明式化：`app/src/main/assets/model_catalog.json` 收录 **28 款生图模型（含 7 款 Tier 1 新增）+ 2 款超分模型**，另有远程清单订阅与缓存。
-  - **Phase 3 进行中新增能力**：提示词页参数摘要芯片条（尺寸/步数/CFG/调度器/降噪/批次/种子，点击弹出滑块+数字直输的快速编辑 BottomSheet，尺寸芯片进入高级设置）、预设快捷选择行（收藏优先内联芯片 + 全量 BottomSheet，空库有引导）、进度卡停止生成按钮与基于耗时的 ETA、模型加载改为非阻塞顶部横幅（只门控生成按钮）；结果页显性「导入图片进行 UltraFix」卡片与不可用原因引导（仅 CFG≠1 时可一键应用 CFG 1.0）；Draw 默认直触、Redo、按抬笔分段撤销、带标签紧凑工具栏；Inpaint 清空蒙版（含二次确认）/反选蒙版（预览与导出同步）/重置视图/色环+调色板图标；UpscaleScreen 走 `BackendService` 的 `upscaler` 模式并支持卷帘对比与重置缩放；RemoteScreen 地址复制与最近主机记忆；全局图库预览可一键把历史图送入超分（带 `imagePath` 预载）、在参数对话框里复现参数或送入 img2img（经 `Screen.ModelRun` 的 `action`/`historyId` 参数跳转到对应已安装模型，未安装则 Toast 提示，运行页初始化后一次性处理并校验条目归属模型）。
+  - **Phase 3 进行中新增能力**：提示词页参数摘要芯片条（尺寸/步数/CFG/调度器/降噪/批次/种子，点击弹出滑块+数字直输的快速编辑 BottomSheet，尺寸芯片进入高级设置）、预设快捷选择行（收藏优先内联芯片 + 全量 BottomSheet，空库有引导）、进度卡停止生成按钮与基于耗时的 ETA、模型加载改为非阻塞顶部横幅（只门控生成按钮）；结果页显性「导入图片进行 UltraFix」卡片与不可用原因引导（仅 CFG≠1 时可一键应用 CFG 1.0）；Draw 默认直触、Redo、按抬笔分段撤销、带标签紧凑工具栏；Inpaint 清空蒙版（含二次确认）/反选蒙版（预览与导出同步）/重置视图/色环+调色板图标；UpscaleScreen 走 `BackendService` 的 `upscaler` 模式并支持卷帘对比与重置缩放；RemoteScreen 地址复制与最近主机记忆；全局图库预览可一键把历史图送入超分（带 `imagePath` 预载）、在参数对话框里复现参数或送入 img2img（经 `Screen.ModelRun` 的 `action`/`historyId` 参数跳转到对应已安装模型，未安装则 Toast 提示，运行页初始化后一次性处理并校验条目归属模型）；独立超分页结果区新增「送入 UltraFix」：选择本地已安装的 SDXL 模型后把结果 PNG 暂存到 `filesDir/ultrafix_pending.png` 并以 `action=ultrafix` 跳转运行页，运行页初始化后按 `UltrafixReadiness` 接管（仅 CFG≠1 时自动置 1.0，其余阻断弹引导框），`applyUltrafixImport` 载入结果位，满足窗口（长边 >1024 且短边 ≥ tile）直接打开 UltraFix 确认框，否则停在结果页并 Toast 提示先超分；远程模式/无已装 SDXL 模型时给出明确 Toast。
 
 ---
 
@@ -39,7 +39,7 @@
 | 推理与远程服务 | `service/BackendService.kt`, `service/BackgroundGenerationService.kt`, `service/RemoteHostService.kt`, `remote/*` | 子进程期望态调谐、SSE 生成流、8808 控制面 + 8081 数据面 |
 | 历史数据库与备份 | `data/db/*`, `data/HistoryManager.kt`, `data/HistoryFilter.kt`, `data/HistoryBackup.kt` | Room v4、RawQuery 动态筛选、Paging 3、ZIP 备份恢复 |
 | 界面与组件 | `ui/screens/*`, `ui/screens/assets/*`, `ui/screens/modelrun/*`, `ui/screens/inpaint/*`, `ui/screens/upscale/*`, `ui/screens/SettingsScreen.kt`, `ui/screens/CustomDitModelDialog.kt`, `ui/components/*`, `ui/theme/*` | 模型列表（已瘦身）、生图工作台（**Phase 3 已抽出 `modelrun/*` 参数芯片/快速编辑/预设行/UltraFix 引导组件，主函数仍待拆分**）、全局历史、超分（`BackendService` + 卷帘对比）、涂鸦（默认直触/Redo/分段撤销）、局部重绘（清空/反选/重置视图）、设备互联（IP 复制/主机记忆）、独立设置页、资产中心（6 Tab）、自定义 DiT 组装向导；`ui/theme/Color.kt` 已删除 |
-| 单元测试 | `app/src/test/java/io/github/xororz/localdream/**` | 每变体 19 个测试套件 71 个用例，覆盖 TempCleaner、降采样、HistoryFilter、Preset/ParamShare、Safetensors 嗅探、Room、顶层导航、ModelCatalog 解析、下载传输辅助、共享组件去重、自定义 DiT 组装，及 Phase 3 新增的参数解析/格式化/预设映射/ETA、UltraFix 可用性判定、蒙版反选与对比色、卷帘拖拽边界、最近主机合并与编解码、图库交接动作解析与一次性门控等 |
+| 单元测试 | `app/src/test/java/io/github/xororz/localdream/**` | 每变体 19 个测试套件 72 个用例，覆盖 TempCleaner、降采样、HistoryFilter、Preset/ParamShare、Safetensors 嗅探、Room、顶层导航、ModelCatalog 解析、下载传输辅助、共享组件去重、自定义 DiT 组装，及 Phase 3 新增的参数解析/格式化/预设映射/ETA、UltraFix 可用性判定、蒙版反选与对比色、卷帘拖拽边界、最近主机合并与编解码、图库交接动作解析与一次性门控等 |
 | C++ 原生核心 | `app/src/main/cpp/src/*`, `app/src/main/cpp/dit/*`, `app/src/main/cpp/include/DitEngine.h` | QNN/MNN/Anima/DiT 推理管线与 ABI v5 桥接（Phase 4 才动） |
 | 代码检查配置 | `app/detekt.yml`, `.editorconfig`, `app/build.gradle.kts` | ktlint `1.8.0` + Detekt `1.23.7`（`NoUnusedImports` 自动修正） |
 
@@ -106,9 +106,9 @@
 ### 4.2 仍然已知 / 留给后续阶段（Phase 3 进行中，2026-12-18 核对）
 1. **`CropImageScreen` 仍通过反射读取 cropify 私有字段**：已用 `javap` 核对 cropify 0.5.1 的 `CropifyState` 确有 `private final MutableState frameRect$delegate / imageRect$delegate`，`app/proguard-rules.pro` 中的 `-keep class io.moyuru.cropify.CropifyState { … }` 与之精确匹配并已补注释；**尚未做 release 构建/真机验证，也未替换为自绘裁剪**，后续要么补 release 冒烟，要么改自绘裁剪彻底去反射。
 2. **`ModelRunScreen` 仍是巨型单函数（约 4,200 行）**：Phase 3 已把参数芯片条、快速编辑 BottomSheet、预设快捷行、UltraFix 引导抽成 `ui/screens/modelrun/*` 独立文件并接入，但生成/历史/分享/批量等状态与逻辑仍在单函数内，**StateHolder/ViewModel 拆分未做**；`ModelListScreen`（约 2,330 行）同样未拆分，搜索/状态筛选/架构芯片/非阻塞下载打磨未做。
-3. **`UpscaleScreen` 已接入 `BackendService`（`BACKEND_TYPE_UPSCALER`），卷帘对比与一键重置缩放已交付**；但"将超分结果直接发往 UltraFix"仍缺跨页面交接，尚未实现；独立超分的执行进度现在是不确定进度（原先每 tile 日志进度随私有进程一并移除）。
+3. **`UpscaleScreen` 已接入 `BackendService`（`BACKEND_TYPE_UPSCALER`），卷帘对比、一键重置缩放与「送入 UltraFix」均已交付（`18b4b07`）**：结果区「送入 UltraFix」仅本地模式可用，弹窗列出本地已安装的 SDXL 模型（未按 DMD2 进一步过滤，由用户选择），确认后把 PNG 暂存到 `filesDir/ultrafix_pending.png` 并以 `action=ultrafix` 跳转 `Screen.ModelRun`；运行页在初始化后读取暂存文件（读取后删除）、仅 CFG≠1 时自动置 1.0、其余阻断显示 `UltrafixGuidanceDialog`，满足窗口尺寸直接打开 UltraFix 确认框，否则结果页 + Toast 提示先超分到长边 1024 以上。跨页面交接与暂存文件尚未在真机验证；独立超分的执行进度仍是不确定进度（原先每 tile 日志进度随私有进程一并移除）。
 4. **已交付**：`DrawScreen` 默认直触、Redo、按抬笔分段撤销（每次抬笔一条 `StrokePath`，连续同笔刷不再合并）、带标签紧凑工具栏；`InpaintScreen` 清空/反选蒙版/重置视图/色环提示；`RemoteScreen` IP 复制、最近主机记忆（上限 8 条）。**未交付**：RemoteScreen 二维码（仓库无扫码端也未引入二维码依赖）。
-5. **全局图库联动已交付（`de704f7`）**：`HistoryScreen` 预览可一键预载历史图到独立超分页；参数对话框的「reproduce」/「img2img」通过 `Screen.ModelRun` 的可选 `action=reproduce|edit` 与 `historyId` 跳到对应模型的运行页，运行页初始化后读取历史条目、校验模型归属并应用全部记录参数（img2img 还会解码原图送入 `sendBitmapToImg2img`）。仅在目标模型**本地已安装**时跳转，否则 Toast 提示；**跨设备/远程模型的图库联动与历史条目已被删除的竞态未在真机验证**。`Screen.Upscale` 路由新增可选 `imagePath` 参数，`SettingsScreen` 改用 `createRoute()`。**DiT 运行时 LoRA、多文本编码器、自定义采样器**仍属 Phase 4（需改 C++）。
+5. **全局图库联动已交付（`de704f7`）**：`HistoryScreen` 预览可一键预载历史图到独立超分页；参数对话框的「reproduce」/「img2img」通过 `Screen.ModelRun` 的可选 `action=reproduce|edit` 与 `historyId` 跳到对应模型的运行页，运行页初始化后读取历史条目、校验模型归属并应用全部记录参数（img2img 还会解码原图送入 `sendBitmapToImg2img`）。仅在目标模型**本地已安装**时跳转，否则 Toast 提示；**跨设备/远程模型的图库联动与历史条目已被删除的竞态未在真机验证**。`Screen.Upscale` 路由新增可选 `imagePath` 参数，`SettingsScreen` 改用 `createRoute()`；`GalleryRunAction` 另含 `ULTRAFIX`（`action=ultrafix`，不要求 `historyId`，载荷来自暂存 PNG）。**DiT 运行时 LoRA、多文本编码器、自定义采样器**仍属 Phase 4（需改 C++）。
 6. **Phase 3 新交互均未在真机/模拟器验证界面手感与运行行为**：仓库无原生推理二进制与设备，仅完成 Kotlin 编译、双变体单测、detekt/ktlint 与 debug APK 打包（导航路由匹配与一次性交接流程也未在运行态验证）。
 
 ---
@@ -152,8 +152,8 @@
 3. **跨命令的环境变量**：`set VAR=...` 只在当前 cmd 进程有效；PowerShell 里要在同一条命令内写 `$env:GRADLE_USER_HOME='...'; .\gradlew.bat ...`。
 
 ### 5.4 编码与测试约定
-- **多语言同步**：任何新增用户可见文本必须同时写入 `values/strings.xml`、`values-zh/strings.xml`、`values-ja/strings.xml`、`values-ko/strings.xml`，禁止在 Kotlin 代码中硬编码业务文案或 Toast。Phase 3 当前默认 `strings.xml` 622 条（含 1 条 `translatable="false"` 的 `model_storage_public`）、其余三语种各 621 条，可翻译 Key 对齐；新增文案必须四语种同步（注意 Android XML 中撇号需转义，韩/日/中文文案不要裸用单引号）。
-- **单测补齐要求**：每新增核心逻辑模块必须配套编写 JUnit 4 单元测试放于 `app/src/test/`。当前基线（2026-12-18 复跑全绿）：**双变体各 19 个测试套件、各 71 个用例**；Phase 3 新增 6 个测试类共 25 个用例——`ui/screens/modelrun/GenerationParamModelTest`(8)、`ui/screens/modelrun/UltrafixGuidanceTest`(4)、`ui/screens/inpaint/InpaintMaskOpsTest`(2)、`ui/screens/upscale/CurtainCompareTest`(3)、`data/RemoteHostHistoryTest`(6)、`ui/screens/modelrun/GalleryHandoffTest`(2)；Phase 2 新增 4 个测试类共 15 个用例——`data/catalog/ModelCatalogParserTest`(5)、`service/DownloadTransferHelpersTest`(5)、`data/storage/SharedComponentStoreTest`(3)、`ui/screens/CustomDitAssemblyHelperTest`(2)；Phase 1 新增 `SafetensorsHeaderSnifferTest`(5)、`TopLevelNavigationTest`(2)、`PresetAndParamShareTest` 等。
+- **多语言同步**：任何新增用户可见文本必须同时写入 `values/strings.xml`、`values-zh/strings.xml`、`values-ja/strings.xml`、`values-ko/strings.xml`，禁止在 Kotlin 代码中硬编码业务文案或 Toast。Phase 3 当前默认 `strings.xml` 629 条（含 1 条 `translatable="false"` 的 `model_storage_public`）、其余三语种各 628 条，可翻译 Key 对齐；新增文案必须四语种同步（注意 Android XML 中撇号需转义，韩/日/中文文案不要裸用单引号）。
+- **单测补齐要求**：每新增核心逻辑模块必须配套编写 JUnit 4 单元测试放于 `app/src/test/`。当前基线（2026-12-18 复跑全绿）：**双变体各 19 个测试套件、各 72 个用例**；Phase 3 新增 6 个测试类共 26 个用例——`ui/screens/modelrun/GenerationParamModelTest`(8)、`ui/screens/modelrun/UltrafixGuidanceTest`(4)、`ui/screens/inpaint/InpaintMaskOpsTest`(2)、`ui/screens/upscale/CurtainCompareTest`(3)、`data/RemoteHostHistoryTest`(6)、`ui/screens/modelrun/GalleryHandoffTest`(3)；Phase 2 新增 4 个测试类共 15 个用例——`data/catalog/ModelCatalogParserTest`(5)、`service/DownloadTransferHelpersTest`(5)、`data/storage/SharedComponentStoreTest`(3)、`ui/screens/CustomDitAssemblyHelperTest`(2)；Phase 1 新增 `SafetensorsHeaderSnifferTest`(5)、`TopLevelNavigationTest`(2)、`PresetAndParamShareTest` 等。
 - **外部模型 URL 核实原则**：写入 `model_catalog.json` 或代码中的任何模型下载地址，**必须经过真实仓库核验确认文件存在且与原生后端格式匹配**，严禁猜测或虚构 HuggingFace 路径。
 - **验证诚实原则（给 AI Agent）**：汇报「构建成功 / 测试通过」必须有真实的命令输出或构建产物（测试 XML、detekt 报告、APK）为证；只做了「语法看起来对」的检查必须明说未编译验证，不允许把推断写成结果，也不允许把不存在的文件写进交付清单。
 
@@ -167,13 +167,13 @@
 | Phase 0 | `feat/phase0-stability-perf` | `092b5e7` feat(phase0) 独立包名、数据安全与绘制/Coil 优化 |
 | Phase 1 | `feat/phase1-nav-asset-center`（从 Phase 0 切出） | `3b163e3` Room v4 预设、持久 `loras/`、自定义超分、`AssetInventoryRepository`；`b5cfc78` 自适应一级导航、资产中心、独立 `SettingsScreen` |
 | Phase 2 | `feat/phase2-catalog-download-v2`（从 Phase 1 切出） | `3f341b7` ModelCatalog 与内置清单/远程订阅；`6066db2` SharedComponentStore；`3f14a1b` 下载引擎 v2；`06996068` Tier 1 新模型、精度变体选择、自定义 DiT 组装向导；`2a87e61` 文档同步 |
-| Phase 3（进行中） | `feat/phase3-workbench`（从 Phase 2 HEAD `2a87e61` 切出，**当前 HEAD**） | `3937510` 参数摘要芯片条/快速数值直输/预设快捷行/页内停止/ETA/非阻塞加载；`184de74` 显性 UltraFix 导入卡片与条件引导；`a92855f` Draw 直触默认/Redo/分段撤销 + Inpaint 清空/反选/重置视图/色环；`364086a` UpscaleScreen 走 BackendService + 卷帘对比 + 重置缩放；`d044dca` RemoteScreen IP 复制/最近主机记忆 + cropify keep 规则核实注释；`de704f7` 全局图库复现/编辑/超分联动；文档同步提交（`91958c4` 及本次） |
+| Phase 3（进行中） | `feat/phase3-workbench`（从 Phase 2 HEAD `2a87e61` 切出，**当前 HEAD**） | `3937510` 参数摘要芯片条/快速数值直输/预设快捷行/页内停止/ETA/非阻塞加载；`184de74` 显性 UltraFix 导入卡片与条件引导；`a92855f` Draw 直触默认/Redo/分段撤销 + Inpaint 清空/反选/重置视图/色环；`364086a` UpscaleScreen 走 BackendService + 卷帘对比 + 重置缩放；`d044dca` RemoteScreen IP 复制/最近主机记忆 + cropify keep 规则核实注释；`de704f7` 全局图库复现/编辑/超分联动；`18b4b07` 超分结果送入 UltraFix 交接；文档同步提交（`91958c4`、`563b29a` 及本次） |
 
 - 四条阶段分支是线性叠放的，**均未合并到 `master`**；`master` 仍停在 fork 上游基线 `acc081e`。
 - Phase 2 历史中出现过一次 reset + recommit：`e054a87`、`5881e22`、`e3e07fa` 是已被替换的旧提交，**以 `06996068` 为准**，不要引用或 cherry-pick 那几个哈希。
 
 ### 6.2 下一步与规范
-- **Phase 3 剩余工作**（详见 Project.md 第 0 节与 4.2）：① 把 `ModelRunScreen` 的生成/参数/历史/弹窗状态抽成 StateHolder/ViewModel + 不可变 UI State，并拆出轻量 Composable；② 拆分 `ModelListScreen` 并补检索/筛选/非阻塞下载反馈；③ Upscale 结果发往 UltraFix 的跨页面交接；④ RemoteScreen 二维码（需先引入二维码库或自研编码并配合扫码端）；⑤ cropify 反射改为自绘裁剪或补 release 冒烟。Phase 3 仍为纯 Kotlin，不要顺手改 `app/src/main/cpp`。
+- **Phase 3 剩余工作**（详见 Project.md 第 0 节与 4.2）：① 把 `ModelRunScreen` 的生成/参数/历史/弹窗状态抽成 StateHolder/ViewModel + 不可变 UI State，并拆出轻量 Composable；② 拆分 `ModelListScreen` 并补检索/筛选/非阻塞下载反馈；③ RemoteScreen 二维码（需先引入二维码库或自研编码并配合扫码端）；④ cropify 反射改为自绘裁剪或补 release 冒烟；⑤ 对 `action=ultrafix`/`imagePath` 等新路由与交接流程做真机冒烟。Phase 3 仍为纯 Kotlin，不要顺手改 `app/src/main/cpp`。
 - **Phase 4 单独开线**：C++ ABI v6、CI 交叉编译，需 Linux 工具链。
 - 单次 PR / Commit 聚焦一个阶段内的单一目标；Commit 信息沿用 Conventional Commits：`feat:`、`fix:`、`perf:`、`refactor:`、`docs:`、`test:`、`chore:`。
 - 每次阶段完成时同步更新 [Project.md](./Project.md) 中的进度状态表与本文件的进度/路径说明，保持文档与代码真实状态一致；合并前复跑 5.2 全量验证并做真机冒烟。
