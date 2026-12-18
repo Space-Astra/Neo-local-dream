@@ -54,15 +54,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -92,7 +85,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -103,7 +95,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -144,6 +135,8 @@ import io.github.xororz.localdream.ui.components.OverlayIconButton
 import io.github.xororz.localdream.ui.components.ReproduceParametersDialog
 import io.github.xororz.localdream.ui.components.ShareParamsFlow
 import io.github.xororz.localdream.ui.components.ZoomableImageOverlay
+import io.github.xororz.localdream.ui.screens.modelrun.BatchDeleteConfirmDialog
+import io.github.xororz.localdream.ui.screens.modelrun.BatchSaveConfirmDialog
 import io.github.xororz.localdream.ui.screens.modelrun.EditReferenceSelection
 import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationBatchRequest
@@ -153,6 +146,11 @@ import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterState
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressCard
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressUiState
+import io.github.xororz.localdream.ui.screens.modelrun.HistoryDeleteConfirmDialog
+import io.github.xororz.localdream.ui.screens.modelrun.HistoryDetailOverlay
+import io.github.xororz.localdream.ui.screens.modelrun.HistoryParametersDialog
+import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStateHolder
+import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStore
 import io.github.xororz.localdream.ui.screens.modelrun.ModelLoadingBanner
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
@@ -174,7 +172,6 @@ import io.github.xororz.localdream.utils.ImportedParams
 import io.github.xororz.localdream.utils.LogCapture
 import io.github.xororz.localdream.utils.ParamShare
 import io.github.xororz.localdream.utils.ParamShareField
-import io.github.xororz.localdream.utils.decodeSampledBitmapForDisplay
 import io.github.xororz.localdream.utils.performUpscale
 import io.github.xororz.localdream.utils.reportImage
 import io.github.xororz.localdream.utils.saveImage
@@ -262,6 +259,22 @@ fun ModelRunScreen(
         }
     }
     val historyManager = remember { HistoryManager(context) }
+    val historySession = remember(historyManager, context, scope) {
+        HistorySessionStateHolder(
+            scope = scope,
+            store = HistoryManagerSessionStore(historyManager) { item ->
+                var success = false
+                saveImageFromFile(
+                    context = context,
+                    sourceFile = item.imageFile,
+                    onSuccess = { success = true },
+                    onError = { },
+                )
+                success
+            },
+        )
+    }
+    val historyState = historySession.state
     val scrollBehavior =
         TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val focusManager = LocalFocusManager.current
@@ -302,10 +315,6 @@ fun ModelRunScreen(
     val knownSizes by remember { historyManager.observeKnownSizes() }
         .collectAsState(initial = emptyList())
     var showHistoryFilterSheet by remember { mutableStateOf(false) }
-    var selectedHistoryItem by remember { mutableStateOf<HistoryItem?>(null) }
-    var showHistoryDetailDialog by remember { mutableStateOf(false) }
-    var showHistoryParametersDialog by remember { mutableStateOf(false) }
-    var showDeleteHistoryDialog by remember { mutableStateOf(false) }
     var showReproduceParamsDialog by remember { mutableStateOf(false) }
     var pendingReproduceParams by remember { mutableStateOf<GenerationParameters?>(null) }
 
@@ -319,16 +328,6 @@ fun ModelRunScreen(
     val shareClearClipboardOnImport by remember {
         generationPreferences.observeShareClearClipboardOnImport()
     }.collectAsState(initial = true)
-
-    // Selection mode state
-    var isSelectionMode by remember { mutableStateOf(false) }
-    val selectedIds = remember { mutableStateListOf<Long>() }
-    var showBatchDeleteDialog by remember { mutableStateOf(false) }
-    var showBatchSaveDialog by remember { mutableStateOf(false) }
-    var isBatchSaving by remember { mutableStateOf(false) }
-    var batchSaveTotal by remember { mutableIntStateOf(0) }
-    var batchSaveCurrent by remember { mutableIntStateOf(0) }
-    var batchSaveFailed by remember { mutableIntStateOf(0) }
 
     var generationParamsTmp by remember {
         mutableStateOf(
@@ -2698,55 +2697,21 @@ fun ModelRunScreen(
                             currentModelId = modelId,
                             pagedItems = pagedHistory,
                             totalCount = historyTotalCount,
-                            isSelectionMode = isSelectionMode,
-                            selectedIds = selectedIds.toSet(),
-                            isBatchSaving = isBatchSaving,
+                            isSelectionMode = historyState.isSelectionMode,
+                            selectedIds = historyState.selectedIds,
+                            isBatchSaving = historyState.isBatchSaving,
                             onFilterChange = { historyFilter = it },
                             onShowFilterSheet = { showHistoryFilterSheet = true },
-                            onItemClick = { item ->
-                                if (isSelectionMode) {
-                                    // Toggle selection
-                                    if (item.id in selectedIds) {
-                                        selectedIds.remove(item.id)
-                                        if (selectedIds.isEmpty()) {
-                                            isSelectionMode = false
-                                        }
-                                    } else {
-                                        selectedIds.add(item.id)
-                                    }
-                                } else {
-                                    // Normal preview
-                                    selectedHistoryItem = item
-                                    showHistoryDetailDialog = true
-                                }
-                            },
-                            onItemLongClick = { item ->
-                                if (!isSelectionMode) {
-                                    isSelectionMode = true
-                                    selectedIds.clear()
-                                    selectedIds.add(item.id)
-                                }
-                            },
-                            onExitSelection = {
-                                isSelectionMode = false
-                                selectedIds.clear()
-                            },
+                            onItemClick = historySession::onHistoryItemClick,
+                            onItemLongClick = historySession::onHistoryItemLongClick,
+                            onExitSelection = historySession::exitSelection,
                             onToggleSelectAll = {
                                 // Select-all covers every match via an id query,
                                 // not only the loaded pages.
-                                if (historyTotalCount > 0 && selectedIds.size >= historyTotalCount) {
-                                    selectedIds.clear()
-                                    isSelectionMode = false
-                                } else {
-                                    scope.launch {
-                                        val allIds = historyManager.queryIds(historyFilter)
-                                        selectedIds.clear()
-                                        selectedIds.addAll(allIds)
-                                    }
-                                }
+                                historySession.toggleSelectAll(historyFilter, historyTotalCount)
                             },
-                            onBatchSave = { showBatchSaveDialog = true },
-                            onBatchDelete = { showBatchDeleteDialog = true },
+                            onBatchSave = historySession::requestBatchSave,
+                            onBatchDelete = historySession::requestBatchDelete,
                         )
                     }
                 }
@@ -3095,181 +3060,115 @@ fun ModelRunScreen(
         )
     }
 
-    // History detail dialog
-    if (showHistoryDetailDialog && selectedHistoryItem != null) {
-        val detailImagePath = selectedHistoryItem?.imageFile?.absolutePath
-        val historyBitmap by produceState<Bitmap?>(null, detailImagePath) {
-            value = withContext(Dispatchers.IO) {
-                detailImagePath?.let { decodeSampledBitmapForDisplay(it) }
+    fun loadHistoryDetailIntoResultAndRun(
+        item: HistoryItem,
+        fallbackBitmap: Bitmap?,
+        onLoaded: () -> Unit,
+    ) {
+        scope.launch {
+            val fullBmp = withContext(Dispatchers.IO) {
+                BitmapFactory.decodeFile(item.imageFile.absolutePath)
+            } ?: fallbackBitmap
+            if (fullBmp != null) {
+                currentBitmap = fullBmp
+                generationParams = item.params
+                generationParamsModelId = item.modelId
+                currentDisplayedHistoryId = item.id
+                imageVersion++
+                historySession.dismissDetail()
+                onLoaded()
             }
         }
-        val dismissDetail = {
-            showHistoryDetailDialog = false
-            selectedHistoryItem = null
-        }
-        // Same gating as the result page, applied to the previewed item. The
-        // click path loads the full-resolution image into the result-page state
-        // before launching upscale/ultrafix so preview downsampling never lowers
-        // output quality.
-        val detailItem = selectedHistoryItem
-        val detailIdle = !isRunning && !isUpscaling && !isUltrafixPreparing
-        val detailCanUpscale = historyBitmap != null && detailItem != null &&
-            detailIdle && model?.runOnCpu == false &&
-            (!isRemote || remoteRepository.upscalerPaths.isNotEmpty()) &&
-            maxOf(detailItem.params.width, detailItem.params.height) <= 1024
-        val detailCanUltrafix = historyBitmap != null && detailItem != null &&
-            detailIdle && useImg2img && model?.isSdxl == true && cfg == 1f &&
-            fitsUltrafixWindow(
-                detailItem.params.width,
-                detailItem.params.height,
-                ultrafixTileSize(currentWidth, currentHeight),
-            )
-        val loadDetailIntoResultAndRun = fun(onLoaded: () -> Unit) {
-            val item = detailItem ?: return
-            scope.launch {
-                val fullBmp = withContext(Dispatchers.IO) {
-                    BitmapFactory.decodeFile(item.imageFile.absolutePath)
-                } ?: historyBitmap
-                if (fullBmp != null) {
-                    currentBitmap = fullBmp
-                    generationParams = item.params
-                    generationParamsModelId = item.modelId
-                    currentDisplayedHistoryId = item.id
-                    imageVersion++
-                    dismissDetail()
-                    onLoaded()
+    }
+
+    // History detail overlay. The click path loads the full-resolution image
+    // into the result-page state before launching upscale/ultrafix so preview
+    // downsampling never lowers output quality.
+    historyState.visibleDetailItem?.let { item ->
+        HistoryDetailOverlay(
+            item = item,
+            detailIdle = !isRunning && !isUpscaling && !isUltrafixPreparing,
+            modelRunOnCpu = model?.runOnCpu,
+            isRemote = isRemote,
+            remoteHasUpscalers = remoteRepository.upscalerPaths.isNotEmpty(),
+            useImg2img = useImg2img,
+            modelIsSdxl = model?.isSdxl == true,
+            cfg = cfg,
+            canvasWidth = currentWidth,
+            canvasHeight = currentHeight,
+            onDismiss = historySession::dismissDetail,
+            onViewParameters = historySession::showDetailParameters,
+            onToggleFavorite = { historySession.toggleDetailFavorite() },
+            onUpscale = { fallbackBitmap ->
+                loadHistoryDetailIntoResultAndRun(item, fallbackBitmap) {
+                    showUpscalerDialog = true
                 }
-            }
-        }
-        ZoomableImageOverlay(
-            bitmap = historyBitmap,
-            onDismiss = dismissDetail,
-            topEndContent = {
-                OverlayIconButton(
-                    icon = Icons.Default.Info,
-                    contentDescription = "View parameters",
-                    onClick = {
-                        if (selectedHistoryItem != null) {
-                            showHistoryParametersDialog = true
-                        }
-                    },
-                )
-                OverlayIconButton(
-                    icon = if (detailItem?.favorite == true) {
-                        Icons.Default.Favorite
-                    } else {
-                        Icons.Default.FavoriteBorder
-                    },
-                    contentDescription = "toggle favorite",
-                    onClick = {
-                        val item = selectedHistoryItem
-                        if (item != null) {
-                            // Keep the dialog's own copy in sync; the grid
-                            // refreshes through the observed flow.
-                            selectedHistoryItem = item.copy(favorite = !item.favorite)
-                            scope.launch(Dispatchers.IO) {
-                                historyManager.setFavorite(item.id, !item.favorite)
-                            }
-                        }
-                    },
-                )
-                if (detailCanUpscale) {
-                    OverlayIconButton(
-                        icon = Icons.Default.AutoFixHigh,
-                        contentDescription = "upscale image",
-                        onClick = {
-                            loadDetailIntoResultAndRun { showUpscalerDialog = true }
-                        },
-                    )
-                }
-                if (detailCanUltrafix) {
-                    OverlayIconButton(
-                        icon = Icons.Default.AutoAwesome,
-                        contentDescription = "ultrafix image",
-                        onClick = {
-                            loadDetailIntoResultAndRun { showUltrafixConfirmDialog = true }
-                        },
-                    )
-                }
-                OverlayIconButton(
-                    icon = Icons.Default.Save,
-                    contentDescription = "Save to gallery",
-                    onClick = {
-                        val item = detailItem
-                        if (item != null) {
-                            scope.launch {
-                                saveImageFromFile(
-                                    context = context,
-                                    sourceFile = item.imageFile,
-                                    onSuccess = {
-                                        Toast.makeText(
-                                            context,
-                                            msgImageSaved,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    },
-                                    onError = { errorMsg ->
-                                        Toast.makeText(
-                                            context,
-                                            errorMsg,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    },
-                                )
-                            }
-                        }
-                    },
-                )
-                OverlayIconButton(
-                    icon = Icons.Default.Delete,
-                    contentDescription = "Delete image",
-                    onClick = { showDeleteHistoryDialog = true },
-                )
             },
+            onUltrafix = { fallbackBitmap ->
+                loadHistoryDetailIntoResultAndRun(item, fallbackBitmap) {
+                    showUltrafixConfirmDialog = true
+                }
+            },
+            onSaveToGallery = {
+                scope.launch {
+                    saveImageFromFile(
+                        context = context,
+                        sourceFile = item.imageFile,
+                        onSuccess = {
+                            Toast.makeText(
+                                context,
+                                msgImageSaved,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onError = { errorMsg ->
+                            Toast.makeText(
+                                context,
+                                errorMsg,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                    )
+                }
+            },
+            onDelete = historySession::requestDeleteDetail,
         )
     }
 
     // History parameters dialog
-    if (showHistoryParametersDialog && selectedHistoryItem != null) {
-        val params = selectedHistoryItem!!.params
-        GenerationParamsDialog(
-            title = stringResource(R.string.generation_params_title),
-            params = params,
-            modelId = selectedHistoryItem?.modelId ?: "",
-            displayMode = selectedHistoryItem?.mode,
+    val detailItem = historyState.detailItem
+    if (historyState.isDetailParametersVisible && detailItem != null) {
+        val params = detailItem.params
+        HistoryParametersDialog(
+            item = detailItem,
             showImg2imgButton = useImg2img,
             onShare = {
                 shareSourceParams = params
-                shareSourceModelId = selectedHistoryItem?.modelId
+                shareSourceModelId = detailItem.modelId
             },
             onSendToImg2img = {
-                val item = selectedHistoryItem
-                if (item != null) {
-                    scope.launch {
-                        val bmp = withContext(Dispatchers.IO) {
-                            BitmapFactory.decodeFile(item.imageFile.absolutePath)
-                        }
-                        if (bmp != null) {
-                            sendBitmapToImg2img(bmp)
-                            showHistoryParametersDialog = false
-                            showHistoryDetailDialog = false
-                            selectedHistoryItem = null
-                        } else {
-                            Toast.makeText(
-                                context,
-                                msgImageLoadFailed,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
+                scope.launch {
+                    val bmp = withContext(Dispatchers.IO) {
+                        BitmapFactory.decodeFile(detailItem.imageFile.absolutePath)
+                    }
+                    if (bmp != null) {
+                        sendBitmapToImg2img(bmp)
+                        historySession.dismissDetail()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            msgImageLoadFailed,
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 }
             },
             onReproduce = {
-                pendingReproduceParams = selectedHistoryItem!!.params
-                showHistoryParametersDialog = false
+                pendingReproduceParams = params
+                historySession.dismissDetailParameters()
                 showReproduceParamsDialog = true
             },
-            onDismiss = { showHistoryParametersDialog = false },
+            onDismiss = historySession::dismissDetailParameters,
         )
     }
 
@@ -3283,8 +3182,7 @@ fun ModelRunScreen(
 
                 showReproduceParamsDialog = false
                 pendingReproduceParams = null
-                showHistoryDetailDialog = false
-                selectedHistoryItem = null
+                historySession.dismissDetail()
                 scope.launch {
                     pagerState.animateScrollToPage(0)
                 }
@@ -3292,153 +3190,41 @@ fun ModelRunScreen(
             onDismiss = {
                 showReproduceParamsDialog = false
                 pendingReproduceParams = null
-                showHistoryDetailDialog = false
-                selectedHistoryItem = null
+                historySession.dismissDetail()
             },
         )
     }
 
     // Delete confirmation dialog
-    if (showDeleteHistoryDialog && selectedHistoryItem != null) {
-        ModelRunConfirmDialog(
-            title = stringResource(R.string.delete_image),
-            text = stringResource(R.string.delete_image_confirm),
-            confirmText = stringResource(R.string.delete),
-            destructiveConfirm = true,
+    if (historyState.isDetailDeleteConfirmVisible && historyState.detailItem != null) {
+        HistoryDeleteConfirmDialog(
             onConfirm = {
-                scope.launch {
-                    val success = historyManager.deleteHistoryItem(
-                        item = selectedHistoryItem!!,
-                    )
-                    if (success) {
-                        showDeleteHistoryDialog = false
-                        showHistoryDetailDialog = false
-                        selectedHistoryItem = null
-                        Toast.makeText(
-                            context,
-                            msgDeleted,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    } else {
-                        Toast.makeText(
-                            context,
-                            msgDeleteFailedMessage,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
+                historySession.confirmDetailDelete { success ->
+                    Toast.makeText(
+                        context,
+                        if (success) msgDeleted else msgDeleteFailedMessage,
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             },
-            onDismiss = { showDeleteHistoryDialog = false },
+            onDismiss = historySession::dismissDeleteDetailConfirm,
         )
     }
 
     // Batch save confirmation dialog
-    if (showBatchSaveDialog && selectedIds.isNotEmpty()) {
-        ModelRunConfirmDialog(
-            title = stringResource(R.string.batch_save),
-            text = pluralStringResource(
-                R.plurals.batch_save_confirm,
-                selectedIds.size,
-                selectedIds.size,
-            ),
-            confirmText = stringResource(R.string.yes),
+    if (historyState.isBatchSaveConfirmVisible && historyState.selectedIds.isNotEmpty()) {
+        BatchSaveConfirmDialog(
+            selectedCount = historyState.selectedIds.size,
             onConfirm = {
-                val ids = selectedIds.toList()
-                showBatchSaveDialog = false
-                if (ids.isNotEmpty()) {
-                    batchSaveTotal = ids.size
-                    batchSaveCurrent = 0
-                    batchSaveFailed = 0
-                    isBatchSaving = true
-                    scope.launch(Dispatchers.IO) {
-                        // Resolve ids to items; any gone-missing counts as failed.
-                        val items = historyManager.getItems(ids)
-                        val missing = ids.size - items.size
-                        if (missing > 0) {
-                            withContext(Dispatchers.Main) {
-                                batchSaveFailed += missing
-                                batchSaveCurrent += missing
-                            }
-                        }
-                        items.forEach { item ->
-                            var success = false
-                            if (item.imageFile.exists()) {
-                                saveImageFromFile(
-                                    context = context,
-                                    sourceFile = item.imageFile,
-                                    onSuccess = { success = true },
-                                    onError = { },
-                                )
-                            }
-                            withContext(Dispatchers.Main) {
-                                batchSaveCurrent += 1
-                                if (!success) batchSaveFailed += 1
-                            }
-                        }
-                        withContext(Dispatchers.Main) {
-                            val total = batchSaveTotal
-                            val failed = batchSaveFailed
-                            val saved = total - failed
-                            val message = if (failed == 0) {
-                                resources.getQuantityString(
-                                    R.plurals.saved_count,
-                                    saved,
-                                    saved,
-                                )
-                            } else {
-                                msgSavedCountWithFailed.format(saved, failed)
-                            }
-                            Toast.makeText(
-                                context,
-                                message,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            isBatchSaving = false
-                            selectedIds.clear()
-                            isSelectionMode = false
-                        }
-                    }
-                }
-            },
-            onDismiss = { showBatchSaveDialog = false },
-        )
-    }
-
-    // Batch save progress dialog (modal — blocks other interactions)
-    if (isBatchSaving) {
-        BatchSaveProgressDialog(current = batchSaveCurrent, total = batchSaveTotal)
-    }
-
-    // Batch delete confirmation dialog
-    if (showBatchDeleteDialog && selectedIds.isNotEmpty()) {
-        ModelRunConfirmDialog(
-            title = stringResource(R.string.batch_delete),
-            text = pluralStringResource(
-                R.plurals.batch_delete_confirm,
-                selectedIds.size,
-                selectedIds.size,
-            ),
-            confirmText = stringResource(R.string.delete),
-            destructiveConfirm = true,
-            onConfirm = {
-                val ids = selectedIds.toList()
-                showBatchDeleteDialog = false
-                scope.launch {
-                    val itemsToDelete = historyManager.getItems(ids)
-                    val successCount = historyManager.deleteHistoryItems(itemsToDelete)
-                    val failCount = ids.size - successCount
-
-                    selectedIds.clear()
-                    isSelectionMode = false
-
-                    val message = if (failCount == 0) {
+                historySession.confirmBatchSave { outcome ->
+                    val message = if (outcome.failed == 0) {
                         resources.getQuantityString(
-                            R.plurals.deleted_count,
-                            successCount,
-                            successCount,
+                            R.plurals.saved_count,
+                            outcome.saved,
+                            outcome.saved,
                         )
                     } else {
-                        msgDeletedCountWithFailed.format(successCount, failCount)
+                        msgSavedCountWithFailed.format(outcome.saved, outcome.failed)
                     }
                     Toast.makeText(
                         context,
@@ -3447,7 +3233,41 @@ fun ModelRunScreen(
                     ).show()
                 }
             },
-            onDismiss = { showBatchDeleteDialog = false },
+            onDismiss = historySession::dismissBatchSaveConfirm,
+        )
+    }
+
+    // Batch save progress dialog (modal — blocks other interactions)
+    if (historyState.isBatchSaving) {
+        BatchSaveProgressDialog(
+            current = historyState.batchSaveCurrent,
+            total = historyState.batchSaveTotal,
+        )
+    }
+
+    // Batch delete confirmation dialog
+    if (historyState.isBatchDeleteConfirmVisible && historyState.selectedIds.isNotEmpty()) {
+        BatchDeleteConfirmDialog(
+            selectedCount = historyState.selectedIds.size,
+            onConfirm = {
+                historySession.confirmBatchDelete { outcome ->
+                    val message = if (outcome.failedCount == 0) {
+                        resources.getQuantityString(
+                            R.plurals.deleted_count,
+                            outcome.successCount,
+                            outcome.successCount,
+                        )
+                    } else {
+                        msgDeletedCountWithFailed.format(outcome.successCount, outcome.failedCount)
+                    }
+                    Toast.makeText(
+                        context,
+                        message,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            },
+            onDismiss = historySession::dismissBatchDeleteConfirm,
         )
     }
 
@@ -3543,4 +3363,21 @@ private fun PromptCountLabel(label: String, count: Int, max: Int, showCount: Boo
             Text(if (max == 0) "$count/∞" else "$count/$max")
         }
     }
+}
+
+private class HistoryManagerSessionStore(
+    private val historyManager: HistoryManager,
+    private val saveImage: suspend (HistoryItem) -> Boolean,
+) : HistorySessionStore {
+    override suspend fun queryIds(filter: HistoryFilter): List<Long> = historyManager.queryIds(filter)
+
+    override suspend fun getItems(ids: Collection<Long>): List<HistoryItem> = historyManager.getItems(ids)
+
+    override suspend fun deleteItem(item: HistoryItem): Boolean = historyManager.deleteHistoryItem(item)
+
+    override suspend fun deleteItems(items: List<HistoryItem>): Int = historyManager.deleteHistoryItems(items)
+
+    override suspend fun setFavorite(id: Long, favorite: Boolean): Boolean = historyManager.setFavorite(id, favorite)
+
+    override suspend fun saveImageToGallery(item: HistoryItem): Boolean = saveImage(item)
 }
