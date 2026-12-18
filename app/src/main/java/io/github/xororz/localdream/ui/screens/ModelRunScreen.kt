@@ -180,10 +180,13 @@ import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.modelrun.UltrafixGuidanceDialog
 import io.github.xororz.localdream.ui.screens.modelrun.buildPresetApplication
 import io.github.xororz.localdream.ui.screens.modelrun.buildReproduceParameterUpdate
+import io.github.xororz.localdream.ui.screens.modelrun.canStartGeneration
 import io.github.xororz.localdream.ui.screens.modelrun.effectiveBatchCount
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
+import io.github.xororz.localdream.ui.screens.modelrun.fitsUltrafixWindow
 import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
 import io.github.xororz.localdream.ui.screens.modelrun.toServiceExtras
+import io.github.xororz.localdream.ui.screens.modelrun.ultrafixTileSize
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.ImportedParams
 import io.github.xororz.localdream.utils.LogCapture
@@ -1692,9 +1695,8 @@ fun ModelRunScreen(
                 return@LaunchedEffect
             }
             applyUltrafixImport(bitmap)
-            val tile = maxOf(currentWidth, currentHeight, 512)
-            val fitsWindow = maxOf(bitmap.width, bitmap.height) > 1024 &&
-                minOf(bitmap.width, bitmap.height) >= tile
+            val tile = ultrafixTileSize(currentWidth, currentHeight)
+            val fitsWindow = fitsUltrafixWindow(bitmap.width, bitmap.height, tile)
             if (fitsWindow) {
                 showUltrafixConfirmDialog = true
             } else {
@@ -2559,10 +2561,16 @@ fun ModelRunScreen(
                                     )
                                 }
                             },
-                            enabled = serviceState !is GenerationState.Progress &&
-                                !isRunning && !isUpscaling && !isUltrafixPreparing &&
-                                backendReady && !isCheckingBackend &&
-                                (selectedImageUri == null || base64EncodeDone),
+                            enabled = canStartGeneration(
+                                serviceProgress = serviceState is GenerationState.Progress,
+                                isRunning = isRunning,
+                                isUpscaling = isUpscaling,
+                                isUltrafixPreparing = isUltrafixPreparing,
+                                backendReady = backendReady,
+                                isCheckingBackend = isCheckingBackend,
+                                hasPendingImage = selectedImageUri != null,
+                                imageEncodeDone = base64EncodeDone,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.medium,
                         ) {
@@ -3042,9 +3050,11 @@ fun ModelRunScreen(
                             showUltrafixButton = useImg2img && model.isSdxl &&
                                 cfg == 1f &&
                                 generationParams?.let {
-                                    maxOf(it.width, it.height) > 1024 &&
-                                        minOf(it.width, it.height) >=
-                                        maxOf(currentWidth, currentHeight, 512)
+                                    fitsUltrafixWindow(
+                                        it.width,
+                                        it.height,
+                                        ultrafixTileSize(currentWidth, currentHeight),
+                                    )
                                 } == true,
                             ultrafixEnabled = !isRunning && !isUpscaling && !isUltrafixPreparing,
                             // Explicit import card on the result tab: open the
@@ -3345,15 +3355,12 @@ fun ModelRunScreen(
     // upscale button is the natural next step.
     if (showUltrafixImportDialog) {
         UltrafixImportDialog(
-            tileSize = maxOf(currentWidth, currentHeight, 512),
+            tileSize = ultrafixTileSize(currentWidth, currentHeight),
             onDismiss = { showUltrafixImportDialog = false },
             onConfirm = { bitmap ->
                 applyUltrafixImport(bitmap)
                 showUltrafixImportDialog = false
-                val tile = maxOf(currentWidth, currentHeight, 512)
-                if (maxOf(bitmap.width, bitmap.height) > 1024 &&
-                    minOf(bitmap.width, bitmap.height) >= tile
-                ) {
+                if (fitsUltrafixWindow(bitmap.width, bitmap.height, ultrafixTileSize(currentWidth, currentHeight))) {
                     showUltrafixConfirmDialog = true
                 }
             },
@@ -3695,9 +3702,11 @@ fun ModelRunScreen(
             maxOf(detailItem.params.width, detailItem.params.height) <= 1024
         val detailCanUltrafix = historyBitmap != null && detailItem != null &&
             detailIdle && useImg2img && model?.isSdxl == true && cfg == 1f &&
-            maxOf(detailItem.params.width, detailItem.params.height) > 1024 &&
-            minOf(detailItem.params.width, detailItem.params.height) >=
-            maxOf(currentWidth, currentHeight, 512)
+            fitsUltrafixWindow(
+                detailItem.params.width,
+                detailItem.params.height,
+                ultrafixTileSize(currentWidth, currentHeight),
+            )
         val loadDetailIntoResultAndRun = fun(onLoaded: () -> Unit) {
             val item = detailItem ?: return
             scope.launch {
