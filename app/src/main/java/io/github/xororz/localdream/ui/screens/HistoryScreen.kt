@@ -1,5 +1,6 @@
 package io.github.xororz.localdream.ui.screens
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -23,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,11 +46,14 @@ import io.github.xororz.localdream.data.GenerationPreferences
 import io.github.xororz.localdream.data.HistoryFilter
 import io.github.xororz.localdream.data.HistoryItem
 import io.github.xororz.localdream.data.HistoryManager
+import io.github.xororz.localdream.data.ModelRepository
+import io.github.xororz.localdream.navigation.Screen
 import io.github.xororz.localdream.navigation.popBackStackIfResumed
 import io.github.xororz.localdream.ui.components.GenerationParamsDialog
 import io.github.xororz.localdream.ui.components.OverlayIconButton
 import io.github.xororz.localdream.ui.components.ShareParamsFlow
 import io.github.xororz.localdream.ui.components.ZoomableImageOverlay
+import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
 import io.github.xororz.localdream.utils.decodeSampledBitmapForDisplay
 import io.github.xororz.localdream.utils.saveImageFromFile
 import kotlinx.coroutines.Dispatchers
@@ -55,10 +61,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Global history browser reachable from the model list. Shares the grid,
-// filter bar, and filter sheet with the model run screen but offers only
-// model-independent actions (view, params, favorite, save, delete) - the
-// generation-coupled flows (img2img, reproduce, upscale, ultrafix) need a
-// running model and stay on the run screen.
+// filter bar, and filter sheet with the model run screen. Preview actions
+// (view, params, favorite, save, delete) stay here; generation-coupled
+// actions (reproduce parameters, send to img2img) hand off to the item's
+// installed model via route arguments, and upscale opens the standalone
+// upscaler preloaded with the item's image.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(navController: NavController, isTopLevel: Boolean = false) {
@@ -66,6 +73,8 @@ fun HistoryScreen(navController: NavController, isTopLevel: Boolean = false) {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val historyManager = remember { HistoryManager(context) }
+    val modelRepository = remember { ModelRepository.getInstance(context) }
+    LaunchedEffect(Unit) { modelRepository.ensureLoaded() }
     val generationPreferences = remember { GenerationPreferences(context) }
     val shareUseBase64 by remember { generationPreferences.observeShareUseBase64() }
         .collectAsState(initial = false)
@@ -105,6 +114,28 @@ fun HistoryScreen(navController: NavController, isTopLevel: Boolean = false) {
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    // Jumps to the history item's model only when that model is installed
+    // locally; otherwise explains why nothing happened instead of dead-ending
+    // on an empty run screen.
+    fun jumpToModel(item: HistoryItem, action: GalleryRunAction) {
+        if (modelRepository.models.none { it.id == item.modelId }) {
+            Toast.makeText(
+                context,
+                context.getString(R.string.gallery_model_unavailable, item.modelId),
+                Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
+        previewItem = null
+        navController.navigate(
+            Screen.ModelRun.createRoute(
+                modelId = item.modelId,
+                action = action.wire,
+                historyId = item.id,
+            ),
+        )
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -214,6 +245,11 @@ fun HistoryScreen(navController: NavController, isTopLevel: Boolean = false) {
 
     previewItem?.let { item ->
         val imagePath = item.imageFile.absolutePath
+        // Same opt-in flag the run screen uses to decide whether img2img is offered.
+        val img2imgAllowed = remember(item.id) {
+            context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                .getBoolean("use_img2img", true)
+        }
         val previewBitmap by produceState<Bitmap?>(null, imagePath) {
             value = withContext(Dispatchers.IO) {
                 decodeSampledBitmapForDisplay(imagePath)
@@ -242,6 +278,16 @@ fun HistoryScreen(navController: NavController, isTopLevel: Boolean = false) {
                         scope.launch(Dispatchers.IO) {
                             historyManager.setFavorite(item.id, !item.favorite)
                         }
+                    },
+                )
+                OverlayIconButton(
+                    icon = Icons.Default.AutoFixHigh,
+                    contentDescription = stringResource(R.string.upscale),
+                    onClick = {
+                        previewItem = null
+                        navController.navigate(
+                            Screen.Upscale.createRoute(item.imageFile.absolutePath),
+                        )
                     },
                 )
                 OverlayIconButton(
@@ -284,14 +330,20 @@ fun HistoryScreen(navController: NavController, isTopLevel: Boolean = false) {
                 params = item.params,
                 modelId = item.modelId,
                 displayMode = item.mode,
-                showImg2imgButton = false,
-                showReproduceButton = false,
+                showImg2imgButton = img2imgAllowed,
+                showReproduceButton = true,
                 onShare = {
                     showParamsDialog = false
                     showShareDialog = true
                 },
-                onSendToImg2img = {},
-                onReproduce = {},
+                onSendToImg2img = {
+                    showParamsDialog = false
+                    jumpToModel(item, GalleryRunAction.EDIT)
+                },
+                onReproduce = {
+                    showParamsDialog = false
+                    jumpToModel(item, GalleryRunAction.REPRODUCE)
+                },
                 onDismiss = { showParamsDialog = false },
             )
         }

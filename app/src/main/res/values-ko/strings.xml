@@ -711,4 +711,5 @@
     <string name="upscale_reset_view">확대 초기화</string>    <string name="remote_copy_address">주소 복사</string>
     <string name="remote_ip_copied">주소가 복사되었습니다</string>
     <string name="remote_recent_hosts">최근 호스트</string>
-    <string name="remote_host_remove">%1$s 제거</string></resources>
+    <string name="remote_host_remove">%1$s 제거</string>    <string name="gallery_model_unavailable">모델 %1$s이(가) 이 기기에 설치되어 있지 않습니다.</string>
+    <string name="history_item_unavailable">해당 기록이 더 이상 존재하지 않거나 현재 모델과 일치하지 않습니다.</string></resources>

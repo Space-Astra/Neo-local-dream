@@ -51,6 +51,7 @@ import io.github.xororz.localdream.ui.screens.RemoteScreen
 import io.github.xororz.localdream.ui.screens.SettingsScreen
 import io.github.xororz.localdream.ui.screens.UpscaleScreen
 import io.github.xororz.localdream.ui.screens.assets.AssetsScreen
+import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
 import io.github.xororz.localdream.ui.theme.LocalDreamTheme
 import io.github.xororz.localdream.ui.theme.LocalThemeController
 import io.github.xororz.localdream.ui.theme.rememberThemeController
@@ -299,19 +300,45 @@ private fun AppNavHost(navController: NavHostController) {
                     type = NavType.BoolType
                     defaultValue = false
                 },
+                navArgument("action") {
+                    type = NavType.StringType
+                    defaultValue = GalleryRunAction.NONE.wire
+                },
+                navArgument("historyId") {
+                    type = NavType.LongType
+                    defaultValue = -1L
+                },
             ),
         ) { backStackEntry ->
             val modelId = backStackEntry.arguments?.getString("modelId") ?: ""
             val isRemote = backStackEntry.arguments?.getBoolean("remote") ?: false
+            val action = backStackEntry.arguments?.getString("action")
+                ?: GalleryRunAction.NONE.wire
+            val historyId = backStackEntry.arguments?.getLong("historyId") ?: -1L
 
             ModelRunScreen(
                 modelId = modelId,
                 isRemote = isRemote,
                 navController = navController,
+                initialAction = action,
+                initialHistoryId = historyId,
             )
         }
-        composable(Screen.Upscale.route) {
-            UpscaleScreen(navController)
+        composable(
+            route = Screen.Upscale.route,
+            arguments = listOf(
+                navArgument("imagePath") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        ) { backStackEntry ->
+            UpscaleScreen(
+                navController = navController,
+                initialImagePath = backStackEntry.arguments
+                    ?.getString("imagePath")
+                    ?.takeIf { it.isNotBlank() },
+            )
         }
         composable(Screen.History.route) {
             HistoryScreen(navController = navController, isTopLevel = true)

@@ -711,4 +711,5 @@
     <string name="upscale_reset_view">重置缩放</string>    <string name="remote_copy_address">复制地址</string>
     <string name="remote_ip_copied">地址已复制</string>
     <string name="remote_recent_hosts">最近连接的主机</string>
-    <string name="remote_host_remove">移除 %1$s</string></resources>
+    <string name="remote_host_remove">移除 %1$s</string>    <string name="gallery_model_unavailable">本机未安装模型 %1$s，无法跳转。</string>
+    <string name="history_item_unavailable">该历史记录已不存在或与当前模型不匹配。</string></resources>

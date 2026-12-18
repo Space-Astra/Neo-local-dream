@@ -722,4 +722,5 @@
     <string name="upscale_reset_view">Reset zoom</string>    <string name="remote_copy_address">Copy address</string>
     <string name="remote_ip_copied">Address copied</string>
     <string name="remote_recent_hosts">Recent hosts</string>
-    <string name="remote_host_remove">Remove %1$s</string></resources>
+    <string name="remote_host_remove">Remove %1$s</string>    <string name="gallery_model_unavailable">Model %1$s is not installed on this device.</string>
+    <string name="history_item_unavailable">That history item is no longer available.</string></resources>

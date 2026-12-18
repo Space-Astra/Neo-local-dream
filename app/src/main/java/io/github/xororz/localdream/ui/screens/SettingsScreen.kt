@@ -292,7 +292,7 @@ fun SettingsScreen(
                                 icon = Icons.Default.AutoFixHigh,
                                 title = stringResource(R.string.image_upscale),
                                 subtitle = stringResource(R.string.tools_upscale_desc),
-                                onClick = { navController.navigate(Screen.Upscale.route) },
+                                onClick = { navController.navigate(Screen.Upscale.createRoute()) },
                             )
                         }
                         ToolActionCard(

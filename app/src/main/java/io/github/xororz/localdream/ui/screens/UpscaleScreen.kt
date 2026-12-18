@@ -69,7 +69,11 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
+fun UpscaleScreen(
+    navController: NavController,
+    initialImagePath: String? = null,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modelId = "upscaler_standalone"
@@ -207,6 +211,26 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
                 }
             } catch (e: Exception) {
                 Log.e("UpscaleScreen", "Failed to clean temp files", e)
+            }
+        }
+        // Preloaded from the global gallery: open with that history image
+        // already selected, applying the same pixel-budget check as the picker.
+        if (!initialImagePath.isNullOrBlank()) {
+            val file = File(initialImagePath)
+            val bitmap = withContext(Dispatchers.IO) {
+                if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+            }
+            if (bitmap == null) {
+                errorMessage = msgFailedToLoadImage.format("")
+            } else {
+                val totalPixels = bitmap.width.toLong() * bitmap.height.toLong()
+                val maxPixels = 2048L * 2048L
+                if (BuildConfig.FLAVOR == "filter" && totalPixels > maxPixels) {
+                    errorMessage = msgImageResolutionTooLarge.format(bitmap.width, bitmap.height)
+                } else {
+                    selectedImageUri = Uri.fromFile(file)
+                    selectedBitmap = bitmap
+                }
             }
         }
         if (isRemote) {

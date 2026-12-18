@@ -1,5 +1,6 @@
 package io.github.xororz.localdream.navigation
 
+import android.net.Uri
 import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
@@ -14,6 +15,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavController
 import io.github.xororz.localdream.R
+import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
 
 // Ignores pops while a pop transition is already running (current entry not RESUMED),
 // so rapid back-button taps cannot pop the start destination and blank the NavHost.
@@ -26,11 +28,23 @@ fun NavController.popBackStackIfResumed(): Boolean {
 
 sealed class Screen(val route: String) {
     object ModelList : Screen("model_list")
-    object ModelRun : Screen("model_run/{modelId}?remote={remote}") {
-        fun createRoute(modelId: String, remote: Boolean = false) = "model_run/$modelId?remote=$remote"
+    object ModelRun : Screen("model_run/{modelId}?remote={remote}&action={action}&historyId={historyId}") {
+        fun createRoute(
+            modelId: String,
+            remote: Boolean = false,
+            action: String = GalleryRunAction.NONE.wire,
+            historyId: Long = -1L,
+        ) = "model_run/$modelId?remote=$remote&action=$action&historyId=$historyId"
     }
 
-    object Upscale : Screen("upscale")
+    object Upscale : Screen("upscale?imagePath={imagePath}") {
+        /** [imagePath] preloads a local image (e.g. straight from the gallery). */
+        fun createRoute(imagePath: String? = null): String = if (imagePath.isNullOrBlank()) {
+            "upscale"
+        } else {
+            "upscale?imagePath=${Uri.encode(imagePath)}"
+        }
+    }
 
     object History : Screen("history")
 

@@ -170,6 +170,7 @@ import io.github.xororz.localdream.ui.components.ReproduceParametersDialog
 import io.github.xororz.localdream.ui.components.ShareParamsFlow
 import io.github.xororz.localdream.ui.components.SmoothLinearWavyProgressIndicator
 import io.github.xororz.localdream.ui.components.ZoomableImageOverlay
+import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
 import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
@@ -179,6 +180,7 @@ import io.github.xororz.localdream.ui.screens.modelrun.buildPresetApplication
 import io.github.xororz.localdream.ui.screens.modelrun.estimateRemainingMillis
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
 import io.github.xororz.localdream.ui.screens.modelrun.formatShortDuration
+import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.ImportedParams
 import io.github.xororz.localdream.utils.LogCapture
@@ -217,6 +219,8 @@ fun ModelRunScreen(
     navController: NavController,
     modifier: Modifier = Modifier,
     isRemote: Boolean = false,
+    initialAction: String = GalleryRunAction.NONE.wire,
+    initialHistoryId: Long = -1L,
 ) {
     val serviceState by BackgroundGenerationService.generationState.collectAsState()
     val backendState by BackendService.backendState.collectAsState()
@@ -256,6 +260,7 @@ fun ModelRunScreen(
     val msgReportFailed = stringResource(R.string.report_failed)
     val msgNoImageAvailable = stringResource(R.string.no_image_available)
     val msgImageLoadFailed = stringResource(R.string.image_load_failed)
+    val msgHistoryItemUnavailable = stringResource(R.string.history_item_unavailable)
     val msgGenerationInterrupted = stringResource(R.string.generation_interrupted)
     val msgRemoteSelectFailed = stringResource(R.string.remote_select_failed)
     // Reaches the screen with the repository already loaded on the normal
@@ -428,6 +433,8 @@ fun ModelRunScreen(
         }
     }
     var hasInitialized by remember { mutableStateOf(false) }
+    // Global-gallery handoff (reproduce / send to img2img) runs at most once.
+    var galleryHandoffConsumed by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
 
     // The prompt fields live on page 0. When the user swipes to the result or
@@ -715,6 +722,69 @@ fun ModelRunScreen(
                 ultrafixQualityDenoise,
             )
         }
+    }
+
+    /**
+     * Applies the selected fields of recorded [params] to the live controls.
+     * Shared by the in-run reproduce dialog and the global-gallery handoff.
+     * UltraFix results route steps/denoise into the separate UltraFix state
+     * (their denoise is stored as a strength but edited as a step count).
+     */
+    fun applyReproducedParams(params: GenerationParameters, selectedFields: Set<ParamShareField>) {
+        if (ParamShareField.PROMPT in selectedFields) {
+            promptField.replaceText(params.prompt)
+        }
+        if (ParamShareField.NEGATIVE_PROMPT in selectedFields) {
+            negativePromptField.replaceText(params.negativePrompt)
+        }
+        val isUltrafixParams = params.mode == GenerationMode.ULTRAFIX
+        if (ParamShareField.STEPS in selectedFields) {
+            if (isUltrafixParams) {
+                ultrafixSteps = params.steps.toFloat()
+                val maxDenoiseSteps = minOf(
+                    GenerationDefaults.ULTRAFIX_DENOISE_STEPS_MAX,
+                    ultrafixSteps.roundToInt(),
+                )
+                ultrafixDenoiseSteps = ultrafixDenoiseSteps.coerceIn(0, maxDenoiseSteps)
+            } else {
+                steps = params.steps.toFloat()
+            }
+        }
+        if (ParamShareField.CFG in selectedFields) {
+            cfg = params.cfg
+        }
+        if (ParamShareField.SEED in selectedFields) {
+            seed = params.seed?.toString() ?: ""
+        }
+        if (ParamShareField.SCHEDULER in selectedFields) {
+            scheduler = params.scheduler
+        }
+        if (ParamShareField.DENOISE_STRENGTH in selectedFields) {
+            if (isUltrafixParams) {
+                // Invert strength = (steps - 0.5) / total -> steps.
+                val total = params.steps
+                val maxDenoiseSteps = minOf(
+                    GenerationDefaults.ULTRAFIX_DENOISE_STEPS_MAX,
+                    total,
+                )
+                ultrafixDenoiseSteps =
+                    (params.denoiseStrength * total + 0.5f).roundToInt()
+                        .coerceIn(0, maxDenoiseSteps)
+            } else {
+                denoiseStrength = params.denoiseStrength
+            }
+        }
+        if (isUltrafixParams) {
+            saveUltrafixParams()
+        }
+        if (model?.usesFixedCanvas == true && useImg2img) {
+            val newRatio = inferAspectRatioString(params.width, params.height)
+            if (newRatio != aspectRatio) {
+                aspectRatio = newRatio
+                clearImg2imgState()
+            }
+        }
+        saveAllFields()
     }
 
     val onStepsChange = remember {
@@ -1600,6 +1670,51 @@ fun ModelRunScreen(
             generationParamsModelId = item.modelId
             currentDisplayedHistoryId = item.id
             imageVersion++
+        }
+    }
+
+    // One-shot handoff from the global gallery ("reproduce" / "send to
+    // img2img"). Runs after saved preferences/defaults are initialized so the
+    // model's aspect/size logic is already settled, and validates that the
+    // history item still exists and belongs to this model.
+    LaunchedEffect(hasInitialized, initialAction, initialHistoryId) {
+        val action = GalleryRunAction.fromWire(initialAction)
+        if (!shouldApplyGalleryHandoff(
+                action = action,
+                historyId = initialHistoryId,
+                initialized = hasInitialized,
+                alreadyApplied = galleryHandoffConsumed,
+            )
+        ) {
+            return@LaunchedEffect
+        }
+        galleryHandoffConsumed = true
+        val item = withContext(Dispatchers.IO) {
+            historyManager.getItems(listOf(initialHistoryId)).firstOrNull()
+        }
+        if (item == null || item.modelId != modelId) {
+            Toast.makeText(context, msgHistoryItemUnavailable, Toast.LENGTH_SHORT).show()
+            return@LaunchedEffect
+        }
+        applyReproducedParams(item.params, ParamShareField.entries.toSet())
+        when (action) {
+            GalleryRunAction.REPRODUCE -> {
+                Toast.makeText(context, msgImportApplied, Toast.LENGTH_SHORT).show()
+                coroutineScope.launch { pagerState.animateScrollToPage(0) }
+            }
+
+            GalleryRunAction.EDIT -> {
+                val source = withContext(Dispatchers.IO) {
+                    BitmapFactory.decodeFile(item.imageFile.absolutePath)
+                }
+                if (source == null) {
+                    Toast.makeText(context, msgImageLoadFailed, Toast.LENGTH_SHORT).show()
+                } else {
+                    sendBitmapToImg2img(source)
+                }
+            }
+
+            GalleryRunAction.NONE -> Unit
         }
     }
 
@@ -3900,64 +4015,7 @@ fun ModelRunScreen(
         ReproduceParametersDialog(
             params = params,
             onApply = { selectedFields ->
-                if (ParamShareField.PROMPT in selectedFields) {
-                    promptField.replaceText(params.prompt)
-                }
-                if (ParamShareField.NEGATIVE_PROMPT in selectedFields) {
-                    negativePromptField.replaceText(params.negativePrompt)
-                }
-                // An UltraFix image was produced by the tiled img2img repair pass,
-                // whose steps/denoise live in their own UltraFix variables. Route
-                // the reproduced values there (denoise is stored as a strength but
-                // edited as a step count) instead of the prompt-page settings.
-                val isUltrafixParams = params.mode == GenerationMode.ULTRAFIX
-                if (ParamShareField.STEPS in selectedFields) {
-                    if (isUltrafixParams) {
-                        ultrafixSteps = params.steps.toFloat()
-                        val maxDenoiseSteps = minOf(
-                            GenerationDefaults.ULTRAFIX_DENOISE_STEPS_MAX,
-                            ultrafixSteps.roundToInt(),
-                        )
-                        ultrafixDenoiseSteps = ultrafixDenoiseSteps.coerceIn(0, maxDenoiseSteps)
-                    } else {
-                        steps = params.steps.toFloat()
-                    }
-                }
-                if (ParamShareField.CFG in selectedFields) {
-                    cfg = params.cfg
-                }
-                if (ParamShareField.SEED in selectedFields) {
-                    seed = params.seed?.toString() ?: ""
-                }
-                if (ParamShareField.SCHEDULER in selectedFields) {
-                    scheduler = params.scheduler
-                }
-                if (ParamShareField.DENOISE_STRENGTH in selectedFields) {
-                    if (isUltrafixParams) {
-                        // Invert strength = (steps - 0.5) / total -> steps.
-                        val total = params.steps
-                        val maxDenoiseSteps = minOf(
-                            GenerationDefaults.ULTRAFIX_DENOISE_STEPS_MAX,
-                            total,
-                        )
-                        ultrafixDenoiseSteps =
-                            (params.denoiseStrength * total + 0.5f).roundToInt()
-                                .coerceIn(0, maxDenoiseSteps)
-                    } else {
-                        denoiseStrength = params.denoiseStrength
-                    }
-                }
-                if (isUltrafixParams) {
-                    saveUltrafixParams()
-                }
-                if (model?.usesFixedCanvas == true && useImg2img) {
-                    val newRatio = inferAspectRatioString(params.width, params.height)
-                    if (newRatio != aspectRatio) {
-                        aspectRatio = newRatio
-                        clearImg2imgState()
-                    }
-                }
-                saveAllFields()
+                applyReproducedParams(params, selectedFields)
 
                 showReproduceParamsDialog = false
                 pendingReproduceParams = null

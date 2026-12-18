@@ -711,4 +711,5 @@
     <string name="upscale_reset_view">ズームをリセット</string>    <string name="remote_copy_address">アドレスをコピー</string>
     <string name="remote_ip_copied">アドレスをコピーしました</string>
     <string name="remote_recent_hosts">最近接続したホスト</string>
-    <string name="remote_host_remove">%1$s を削除</string></resources>
+    <string name="remote_host_remove">%1$s を削除</string>    <string name="gallery_model_unavailable">モデル %1$s はこの端末にインストールされていません。</string>
+    <string name="history_item_unavailable">その履歴は存在しないか、現在のモデルと一致しません。</string></resources>
