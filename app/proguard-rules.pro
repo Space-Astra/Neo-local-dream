@@ -20,7 +20,7 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
--keep class io.moyuru.cropify.CropifyState {
+# Cropify 0.5.1 verification: javap on the published classes.jar shows CropifyState\n# declares these exact private final MutableState delegate fields. CropImageScreen\n# reads them reflectively to map the crop frame back onto source pixels; keep the\n# class and both fields from R8 renaming/removal (debug and release read the same).\n-keep class io.moyuru.cropify.CropifyState {
     private androidx.compose.runtime.MutableState frameRect$delegate;
     private androidx.compose.runtime.MutableState imageRect$delegate;
 }

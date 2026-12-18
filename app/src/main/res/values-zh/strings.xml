@@ -708,4 +708,7 @@
     <string name="draw_clone">仿制</string>
     <string name="draw_touchpad">触控板</string>    <string name="upscale_compare">卷帘对比</string>
     <string name="upscale_compare_hint">左右拖动分割线对比原图与超分结果</string>
-    <string name="upscale_reset_view">重置缩放</string></resources>
+    <string name="upscale_reset_view">重置缩放</string>    <string name="remote_copy_address">复制地址</string>
+    <string name="remote_ip_copied">地址已复制</string>
+    <string name="remote_recent_hosts">最近连接的主机</string>
+    <string name="remote_host_remove">移除 %1$s</string></resources>

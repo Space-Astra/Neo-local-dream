@@ -719,4 +719,7 @@
     <string name="draw_clone">Clone</string>
     <string name="draw_touchpad">Touchpad</string>    <string name="upscale_compare">Compare</string>
     <string name="upscale_compare_hint">Drag the divider to compare the original and the upscaled result</string>
-    <string name="upscale_reset_view">Reset zoom</string></resources>
+    <string name="upscale_reset_view">Reset zoom</string>    <string name="remote_copy_address">Copy address</string>
+    <string name="remote_ip_copied">Address copied</string>
+    <string name="remote_recent_hosts">Recent hosts</string>
+    <string name="remote_host_remove">Remove %1$s</string></resources>

@@ -708,4 +708,7 @@
     <string name="draw_clone">クローン</string>
     <string name="draw_touchpad">タッチパッド</string>    <string name="upscale_compare">比較</string>
     <string name="upscale_compare_hint">分割線を左右にドラッグして元画像と超解像結果を比較</string>
-    <string name="upscale_reset_view">ズームをリセット</string></resources>
+    <string name="upscale_reset_view">ズームをリセット</string>    <string name="remote_copy_address">アドレスをコピー</string>
+    <string name="remote_ip_copied">アドレスをコピーしました</string>
+    <string name="remote_recent_hosts">最近接続したホスト</string>
+    <string name="remote_host_remove">%1$s を削除</string></resources>

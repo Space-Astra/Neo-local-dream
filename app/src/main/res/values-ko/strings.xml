@@ -708,4 +708,7 @@
     <string name="draw_clone">복제</string>
     <string name="draw_touchpad">터치패드</string>    <string name="upscale_compare">비교</string>
     <string name="upscale_compare_hint">구분선을 좌우로 끌어 원본과 업스케일 결과를 비교하세요</string>
-    <string name="upscale_reset_view">확대 초기화</string></resources>
+    <string name="upscale_reset_view">확대 초기화</string>    <string name="remote_copy_address">주소 복사</string>
+    <string name="remote_ip_copied">주소가 복사되었습니다</string>
+    <string name="remote_recent_hosts">최근 호스트</string>
+    <string name="remote_host_remove">%1$s 제거</string></resources>

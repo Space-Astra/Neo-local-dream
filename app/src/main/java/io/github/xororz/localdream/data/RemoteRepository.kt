@@ -57,6 +57,8 @@ class RemoteRepository private constructor(private val context: Context) {
 
     private var resolutionsById: Map<String, List<Resolution>> = emptyMap()
 
+    private val hostHistoryStore by lazy { RemoteHostHistoryStore(context) }
+
     // Upscalers installed on the host: id -> weight-file path on the HOST's
     // filesystem (echoed back in X-Upscaler-Path when upscaling remotely).
     // Compose state so the result page's upscale-button gating reacts to it.
@@ -131,6 +133,7 @@ class RemoteRepository private constructor(private val context: Context) {
             putInt(KEY_PORT, port)
             putString(KEY_NAME, name)
         }
+        hostHistoryStore.record(host = host, port = port, deviceName = name)
         return RemoteConnectResult.Success(name)
     }
 

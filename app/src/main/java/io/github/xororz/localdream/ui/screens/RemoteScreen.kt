@@ -1,5 +1,8 @@
 package io.github.xororz.localdream.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -22,6 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
@@ -67,7 +72,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.navigation.NavController
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.data.RemoteConnectResult
+import io.github.xororz.localdream.data.RemoteHostHistoryStore
 import io.github.xororz.localdream.data.RemoteRepository
+import io.github.xororz.localdream.data.SavedRemoteHost
 import io.github.xororz.localdream.navigation.popBackStackIfResumed
 import io.github.xororz.localdream.remote.RemoteProtocol
 import io.github.xororz.localdream.service.BackendService
@@ -93,6 +100,9 @@ fun RemoteScreen(navController: NavController, modifier: Modifier = Modifier) {
 
     val msgConnectedTo = stringResource(R.string.remote_connected_to)
     val msgUnreachable = stringResource(R.string.remote_connect_failed_unreachable)
+    val msgAddressCopied = stringResource(R.string.remote_ip_copied)
+    val hostHistoryStore = remember { RemoteHostHistoryStore(context) }
+    var recentHosts by remember { mutableStateOf(hostHistoryStore.load()) }
 
     var hostInput by remember { mutableStateOf("") }
     var connecting by remember { mutableStateOf(false) }
@@ -199,12 +209,40 @@ fun RemoteScreen(navController: NavController, modifier: Modifier = Modifier) {
                                 )
                             } else {
                                 addresses.forEach { address ->
-                                    Text(
-                                        address,
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            address,
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                val clipboard = context.getSystemService(
+                                                    Context.CLIPBOARD_SERVICE,
+                                                ) as? ClipboardManager
+                                                clipboard?.setPrimaryClip(
+                                                    ClipData.newPlainText("host_address", address),
+                                                )
+                                                Toast.makeText(
+                                                    context,
+                                                    msgAddressCopied,
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.ContentCopy,
+                                                contentDescription = stringResource(
+                                                    R.string.remote_copy_address,
+                                                ),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             HorizontalDivider()
@@ -357,10 +395,62 @@ fun RemoteScreen(navController: NavController, modifier: Modifier = Modifier) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (recentHosts.isNotEmpty()) {
+                                HorizontalDivider()
+                                Text(
+                                    stringResource(R.string.remote_recent_hosts),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                recentHosts.forEach { saved ->
+                                    SavedHostRow(
+                                        saved = saved,
+                                        onSelect = {
+                                            hostInput = saved.inputText
+                                            connectError = null
+                                        },
+                                        onRemove = {
+                                            recentHosts = hostHistoryStore.remove(saved)
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SavedHostRow(
+    saved: SavedRemoteHost,
+    onSelect: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onSelect)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(saved.deviceName, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "${saved.host}:${saved.port}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onRemove) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = stringResource(
+                    R.string.remote_host_remove,
+                    saved.deviceName,
+                ),
+            )
         }
     }
 }
