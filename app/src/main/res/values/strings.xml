@@ -497,7 +497,7 @@
     <string name="ultrafix_import_requirement">Long side up to %1$d. UltraFix needs the long side above 1024 and the short side at least %2$d; smaller imports can be upscaled first.</string>
     <string name="ultrafix_import_output">Output size: %1$d×%2$d</string>
     <string name="ultrafix_import_scale">Scale: %1$d%%</string>
-    <string name="ultrafix_longpress_hint">Tip: long-press the upscale or UltraFix button to import a local image.</string>
+    <string name="ultrafix_longpress_hint">Tip: tap the UltraFix import card on the Result tab to refine a local image.</string>
     <string name="draw_title">Drawing</string>
     <string name="draw_done">Done</string>
     <string name="draw_original_background">Original background</string>
@@ -706,4 +706,9 @@
     <string name="stop_generation">Stop</string>
     <string name="generation_eta">≈ %1$s left</string>
     <string name="generation_eta_calculating">Estimating remaining time…</string>
-    <string name="loading_model_banner_hint">You can keep editing prompts and browsing history while it loads.</string></resources>
+    <string name="loading_model_banner_hint">You can keep editing prompts and browsing history while it loads.</string>    <string name="ultrafix_import_entry_hint">Refine a local image with tiled img2img.</string>
+    <string name="ultrafix_unavailable_title">UltraFix is not available yet</string>
+    <string name="ultrafix_blocker_not_sdxl">UltraFix only works on SDXL DMD2-class few-step models.</string>
+    <string name="ultrafix_blocker_img2img">This model was loaded without the img2img VAE encoder. Enable img2img in the app settings and reload the model.</string>
+    <string name="ultrafix_blocker_cfg">CFG must be 1.0 (currently %1$s).</string>
+    <string name="ultrafix_apply_recommended">Apply recommended settings (CFG 1.0)</string></resources>

@@ -487,7 +487,7 @@
     <string name="ultrafix_import_requirement">긴 변 최대 %1$d. UltraFix에는 긴 변 1024 초과, 짧은 변 %2$d 이상이 필요합니다. 작은 이미지는 가져온 후 업스케일할 수 있습니다.</string>
     <string name="ultrafix_import_output">출력 크기: %1$d×%2$d</string>
     <string name="ultrafix_import_scale">배율: %1$d%%</string>
-    <string name="ultrafix_longpress_hint">팁: 업스케일 또는 UltraFix 버튼을 길게 누르면 로컬 이미지를 가져올 수 있습니다.</string>
+    <string name="ultrafix_longpress_hint">팁: 결과 탭의 UltraFix 이미지 가져오기 카드를 눌러 로컬 이미지를 보정하세요.</string>
     <string name="draw_title">그리기</string>
     <string name="draw_done">완료</string>
     <string name="draw_original_background">원본 배경</string>
@@ -695,4 +695,9 @@
     <string name="stop_generation">생성 중지</string>
     <string name="generation_eta">약 %1$s 남음</string>
     <string name="generation_eta_calculating">남은 시간 계산 중…</string>
-    <string name="loading_model_banner_hint">로딩 중에도 프롬프트를 편집하거나 기록을 볼 수 있습니다.</string></resources>
+    <string name="loading_model_banner_hint">로딩 중에도 프롬프트를 편집하거나 기록을 볼 수 있습니다.</string>    <string name="ultrafix_import_entry_hint">타일 img2img로 로컬 이미지를 보정합니다.</string>
+    <string name="ultrafix_unavailable_title">아직 UltraFix를 사용할 수 없습니다</string>
+    <string name="ultrafix_blocker_not_sdxl">UltraFix는 SDXL 저스텝(DMD2 계열) 모델에서만 작동합니다.</string>
+    <string name="ultrafix_blocker_img2img">이 모델은 img2img용 VAE 인코더 없이 로드되었습니다. 설정에서 img2img를 켜고 모델을 다시 로드하세요.</string>
+    <string name="ultrafix_blocker_cfg">CFG는 1.0이어야 합니다(현재 %1$s).</string>
+    <string name="ultrafix_apply_recommended">추천 설정 적용(CFG 1.0)</string></resources>

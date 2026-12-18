@@ -63,7 +63,6 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -75,10 +74,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -109,10 +106,10 @@ internal fun ModelRunResultPage(
     upscaleEnabled: Boolean,
     showUltrafixButton: Boolean,
     ultrafixEnabled: Boolean,
-    // Long-pressing either the upscale or the UltraFix button opens the
-    // local-image import dialog for UltraFix.
-    onUpscaleLongClick: () -> Unit,
-    onUltrafixLongClick: () -> Unit,
+    // Explicit local-image import entry for UltraFix; shown as its own card so
+    // the feature no longer hides behind a long-press gesture.
+    ultrafixImportEnabled: Boolean,
+    onImportUltrafixClick: () -> Unit,
     // null when the displayed image has no history row to mark (hides the
     // favorite button).
     isFavorite: Boolean?,
@@ -238,23 +235,27 @@ internal fun ModelRunResultPage(
                                     }
 
                                     if (showUpscaleButton) {
-                                        LongPressableTonalIconButton(
-                                            enabled = upscaleEnabled,
+                                        FilledTonalIconButton(
                                             onClick = onUpscaleClick,
-                                            onLongClick = onUpscaleLongClick,
-                                            icon = Icons.Default.AutoFixHigh,
-                                            contentDescription = "upscale image",
-                                        )
+                                            enabled = upscaleEnabled,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.AutoFixHigh,
+                                                contentDescription = "upscale image",
+                                            )
+                                        }
                                     }
 
                                     if (showUltrafixButton) {
-                                        LongPressableTonalIconButton(
-                                            enabled = ultrafixEnabled,
+                                        FilledTonalIconButton(
                                             onClick = onUltrafixClick,
-                                            onLongClick = onUltrafixLongClick,
-                                            icon = Icons.Default.AutoAwesome,
-                                            contentDescription = "ultrafix image",
-                                        )
+                                            enabled = ultrafixEnabled,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.AutoAwesome,
+                                                contentDescription = "ultrafix image",
+                                            )
+                                        }
                                     }
 
                                     FilledTonalIconButton(
@@ -427,6 +428,41 @@ internal fun ModelRunResultPage(
                             }
                         }
                     }
+                }
+            }
+        }
+        Card(
+            onClick = onImportUltrafixClick,
+            enabled = ultrafixImportEnabled,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.ultrafix_import_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Text(
+                        text = stringResource(R.string.ultrafix_import_entry_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
                 }
             }
         }
@@ -744,41 +780,5 @@ internal fun ModelRunHistoryPage(
                 }
             }
         }
-    }
-}
-
-// FilledTonalIconButton look-alike with a long-press slot (M3 icon buttons
-// expose none). Both result-page image actions use it so a long press on
-// either can open the UltraFix local-image import dialog.
-@Composable
-private fun LongPressableTonalIconButton(
-    enabled: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    icon: ImageVector,
-    contentDescription: String,
-) {
-    val colors = IconButtonDefaults.filledTonalIconButtonColors()
-    Box(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            // Standard M3 icon-button container.
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(
-                if (enabled) colors.containerColor else colors.disabledContainerColor,
-            )
-            .combinedClickable(
-                enabled = enabled,
-                onClick = onClick,
-                onLongClick = onLongClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) colors.contentColor else colors.disabledContentColor,
-        )
     }
 }

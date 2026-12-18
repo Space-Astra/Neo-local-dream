@@ -487,7 +487,7 @@
     <string name="ultrafix_import_requirement">長辺は最大 %1$d。UltraFix には長辺 1024 超かつ短辺 %2$d 以上が必要です。小さい画像は読み込み後にアップスケールできます。</string>
     <string name="ultrafix_import_output">出力サイズ：%1$d×%2$d</string>
     <string name="ultrafix_import_scale">拡大率：%1$d%%</string>
-    <string name="ultrafix_longpress_hint">ヒント：アップスケールまたは UltraFix ボタンを長押しするとローカル画像を読み込めます。</string>
+    <string name="ultrafix_longpress_hint">ヒント：「結果」タブの UltraFix 画像読み込みカードからローカル画像を仕上げられます。</string>
     <string name="draw_title">描画</string>
     <string name="draw_done">完了</string>
     <string name="draw_original_background">元の背景</string>
@@ -695,4 +695,9 @@
     <string name="stop_generation">生成を停止</string>
     <string name="generation_eta">残り約 %1$s</string>
     <string name="generation_eta_calculating">残り時間を計算中…</string>
-    <string name="loading_model_banner_hint">読み込み中もプロンプトの編集や履歴の閲覧ができます。</string></resources>
+    <string name="loading_model_banner_hint">読み込み中もプロンプトの編集や履歴の閲覧ができます。</string>    <string name="ultrafix_import_entry_hint">タイル分割の img2img でローカル画像を仕上げます。</string>
+    <string name="ultrafix_unavailable_title">UltraFix はまだ使用できません</string>
+    <string name="ultrafix_blocker_not_sdxl">UltraFix は SDXL の少ステップ系（DMD2 クラス）モデル専用です。</string>
+    <string name="ultrafix_blocker_img2img">このモデルは img2img 用の VAE エンコーダーなしで読み込まれています。設定で img2img を有効にしてモデルを再読み込みしてください。</string>
+    <string name="ultrafix_blocker_cfg">CFG は 1.0 である必要があります（現在 %1$s）。</string>
+    <string name="ultrafix_apply_recommended">推奨設定を適用（CFG 1.0）</string></resources>

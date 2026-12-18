@@ -174,8 +174,10 @@ import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
 import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
 import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
+import io.github.xororz.localdream.ui.screens.modelrun.UltrafixGuidanceDialog
 import io.github.xororz.localdream.ui.screens.modelrun.buildPresetApplication
 import io.github.xororz.localdream.ui.screens.modelrun.estimateRemainingMillis
+import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
 import io.github.xororz.localdream.ui.screens.modelrun.formatShortDuration
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.ImportedParams
@@ -599,6 +601,7 @@ fun ModelRunScreen(
     // completion handler can record the right mode.
     var showUltrafixConfirmDialog by remember { mutableStateOf(false) }
     var showUltrafixImportDialog by remember { mutableStateOf(false) }
+    var showUltrafixGuidanceDialog by remember { mutableStateOf(false) }
     var pendingUltrafix by remember { mutableStateOf(false) }
     var isUltrafixPreparing by remember { mutableStateOf(false) }
     // UltraFix runs with its own steps/denoise (defaults 10 / 0.4), persisted
@@ -637,6 +640,13 @@ fun ModelRunScreen(
     }
     val effectiveWidth = effectiveSize.first
     val effectiveHeight = effectiveSize.second
+    val ultrafixReadiness = remember(model?.isSdxl, useImg2img, cfg) {
+        evaluateUltrafixReadiness(
+            isSdxl = model?.isSdxl == true,
+            useImg2img = useImg2img,
+            cfg = cfg,
+        )
+    }
 
     fun clearImg2imgState() {
         selectedImageUri = null
@@ -3073,15 +3083,19 @@ fun ModelRunScreen(
                                         maxOf(currentWidth, currentHeight, 512)
                                 } == true,
                             ultrafixEnabled = !isRunning && !isUpscaling && !isUltrafixPreparing,
-                            // The upscale button also exists on models that
-                            // can't run UltraFix (SD1.5 NPU); its long press
-                            // only opens the import dialog when the model can.
-                            onUpscaleLongClick = {
-                                if (useImg2img && model.isSdxl && cfg == 1f) {
+                            // Explicit import card on the result tab: open the
+                            // import flow when prerequisites hold, otherwise
+                            // explain what is missing (and offer a one-tap CFG
+                            // fix when that is the only blocker).
+                            ultrafixImportEnabled = !isRunning && !isUpscaling &&
+                                !isUltrafixPreparing,
+                            onImportUltrafixClick = {
+                                if (ultrafixReadiness.canRunInline) {
                                     showUltrafixImportDialog = true
+                                } else {
+                                    showUltrafixGuidanceDialog = true
                                 }
                             },
-                            onUltrafixLongClick = { showUltrafixImportDialog = true },
                             isFavorite = if (currentDisplayedHistoryId != null) {
                                 displayedFavorite
                             } else {
@@ -3341,6 +3355,22 @@ fun ModelRunScreen(
                     onClick = { isPreviewMode = false },
                 )
             },
+        )
+    }
+
+    if (showUltrafixGuidanceDialog) {
+        UltrafixGuidanceDialog(
+            readiness = ultrafixReadiness,
+            currentCfg = cfg,
+            onApplyRecommended = {
+                if (ultrafixReadiness.canApplyRecommended) {
+                    cfg = 1f
+                    saveAllFields()
+                    showUltrafixGuidanceDialog = false
+                    showUltrafixImportDialog = true
+                }
+            },
+            onDismiss = { showUltrafixGuidanceDialog = false },
         )
     }
 
