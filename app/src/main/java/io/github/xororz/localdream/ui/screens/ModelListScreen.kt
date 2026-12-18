@@ -2,6 +2,7 @@ package io.github.xororz.localdream.ui.screens
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -69,7 +70,8 @@ import io.github.xororz.localdream.navigation.Screen
 import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
 import io.github.xororz.localdream.ui.components.SmoothCircularWavyProgressIndicator
-import io.github.xororz.localdream.ui.components.SmoothLinearWavyProgressIndicator
+import io.github.xororz.localdream.ui.screens.models.ModelDownloadBannerState
+import io.github.xororz.localdream.ui.screens.models.ModelDownloadStatusCard
 import io.github.xororz.localdream.ui.screens.models.ModelInstallFilter
 import io.github.xororz.localdream.ui.screens.models.ModelListFilterStateHolder
 import io.github.xororz.localdream.ui.theme.Motion
@@ -905,6 +907,28 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                     )
                 }
             }
+            val activeDownload = downloadingModel?.let { model ->
+                val progress = currentProgress
+                ModelDownloadBannerState(
+                    modelId = model.id,
+                    modelName = model.name,
+                    progress = progress?.progress,
+                    downloadedBytes = progress?.downloadedBytes ?: 0L,
+                    totalBytes = progress?.totalBytes ?: 0L,
+                )
+            }
+            ModelDownloadStatusCard(
+                state = activeDownload,
+                onCancel = {
+                    activeDownload?.let { active ->
+                        val cancelIntent = Intent(context, ModelDownloadService::class.java).apply {
+                            action = ModelDownloadService.ACTION_CANCEL_DOWNLOAD
+                            putExtra(ModelDownloadService.EXTRA_MODEL_ID, active.modelId)
+                        }
+                        context.startService(cancelIntent)
+                    }
+                },
+            )
             PrimaryTabRow(
                 selectedTabIndex = pagerState.currentPage,
                 modifier = Modifier.fillMaxWidth(),
@@ -1138,60 +1162,6 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
-    }
-
-    BlockingProgressOverlay(
-        visible = downloadingModel != null,
-        minWidth = 320.dp,
-        innerPadding = 24.dp,
-        verticalSpacing = 24.dp,
-    ) {
-        Text(
-            text = stringResource(R.string.downloading_model, downloadingModel?.name ?: ""),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-
-        currentProgress?.let { progress ->
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                SmoothLinearWavyProgressIndicator(
-                    progress = progress.progress,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Text(
-                    text = "${(progress.progress * 100).toInt()}% - ${formatBytes(progress.downloadedBytes)} / ${
-                        formatBytes(progress.totalBytes)
-                    }",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } ?: Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            ContainedLoadingIndicator()
-            Text(
-                text = stringResource(R.string.extracting),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        Text(
-            text = stringResource(R.string.download_background_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 
