@@ -723,4 +723,6 @@
     <string name="model_filter_installed">已安装</string>
     <string name="model_filter_downloadable">可下载</string>
     <string name="model_filter_no_match">没有符合当前搜索条件的模型。</string>
-    <string name="model_filter_clear">清除筛选</string></resources>
+    <string name="model_filter_clear">清除筛选</string>    <string name="model_arch_sd15">SD 1.5</string>
+    <string name="model_arch_sdxl">SDXL</string>
+    <string name="model_arch_anima">Anima</string></resources>

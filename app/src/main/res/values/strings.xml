@@ -734,4 +734,6 @@
     <string name="model_filter_installed">Installed</string>
     <string name="model_filter_downloadable">Downloadable</string>
     <string name="model_filter_no_match">No models match the current search.</string>
-    <string name="model_filter_clear">Clear filters</string></resources>
+    <string name="model_filter_clear">Clear filters</string>    <string name="model_arch_sd15">SD 1.5</string>
+    <string name="model_arch_sdxl">SDXL</string>
+    <string name="model_arch_anima">Anima</string></resources>

@@ -67,6 +67,74 @@ class ModelListFilterTest {
     }
 
     @Test
+    fun architectureOptions_onlyOfferBucketsPresentOnThePage() {
+        assertEquals(listOf(ModelArchFilter.ALL), architectureFilterOptions(emptyList()))
+        val mixedPage = listOf(
+            model("anima_a").copy(isAnima = true),
+            model("sdxl_a").copy(isSdxl = true),
+            model("sd15_a"),
+            model("dit_a").copy(ditKind = "zimage"),
+        )
+        assertEquals(
+            listOf(
+                ModelArchFilter.ALL,
+                ModelArchFilter.SD15,
+                ModelArchFilter.SDXL,
+                ModelArchFilter.ANIMA,
+            ),
+            architectureFilterOptions(mixedPage),
+        )
+        // DiT models are not SD1.5 even though they are not SDXL/Anima.
+        assertEquals(listOf(ModelArchFilter.ALL), architectureFilterOptions(listOf(model("dit_a").copy(ditKind = "zimage"))))
+    }
+
+    @Test
+    fun archFilter_matchesBucketsAndCombinesWithOtherFilters() {
+        val mixedPage = listOf(
+            model("anima_a", installed = true).copy(isAnima = true),
+            model("sdxl_a").copy(isSdxl = true),
+            model("sd15_a", installed = true),
+            model("dit_a").copy(ditKind = "zimage"),
+        )
+        assertEquals(
+            listOf("sdxl_a"),
+            filterModels(mixedPage, ModelListFilterState(archFilter = ModelArchFilter.SDXL)).map { it.id },
+        )
+        assertEquals(
+            listOf("anima_a"),
+            filterModels(mixedPage, ModelListFilterState(archFilter = ModelArchFilter.ANIMA)).map { it.id },
+        )
+        assertEquals(
+            listOf("sd15_a"),
+            filterModels(mixedPage, ModelListFilterState(archFilter = ModelArchFilter.SD15)).map { it.id },
+        )
+        assertEquals(
+            listOf("sd15_a"),
+            filterModels(
+                mixedPage,
+                ModelListFilterState(
+                    installFilter = ModelInstallFilter.INSTALLED,
+                    archFilter = ModelArchFilter.SD15,
+                ),
+            ).map { it.id },
+        )
+    }
+
+    @Test
+    fun holder_pageAwareFilterFallsBackWhenArchChipIsMissingOnPage() {
+        val holder = ModelListFilterStateHolder(ModelListFilterState(archFilter = ModelArchFilter.SDXL))
+        val plainSd15Page = listOf(model("sd15_a"), model("sd15_b"))
+        // SDXL is not offered on this page -> behaves as ALL, stored selection remains.
+        assertEquals(2, holder.filteredForPage(plainSd15Page).size)
+        assertEquals(ModelArchFilter.SDXL, holder.state.archFilter)
+
+        val mixed = listOf(model("sdxl_a").copy(isSdxl = true), model("sd15_a"))
+        assertEquals(listOf("sdxl_a"), holder.filteredForPage(mixed).map { it.id })
+        holder.setArchFilter(ModelArchFilter.ALL)
+        assertEquals(2, holder.filteredForPage(mixed).size)
+    }
+
+    @Test
     fun holder_updatesStateAndClears() {
         val holder = ModelListFilterStateHolder()
         assertFalse(holder.state.isActive)

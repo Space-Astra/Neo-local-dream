@@ -70,10 +70,12 @@ import io.github.xororz.localdream.navigation.Screen
 import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
 import io.github.xororz.localdream.ui.components.SmoothCircularWavyProgressIndicator
+import io.github.xororz.localdream.ui.screens.models.ModelArchFilter
 import io.github.xororz.localdream.ui.screens.models.ModelDownloadBannerState
 import io.github.xororz.localdream.ui.screens.models.ModelDownloadStatusCard
 import io.github.xororz.localdream.ui.screens.models.ModelInstallFilter
 import io.github.xororz.localdream.ui.screens.models.ModelListFilterStateHolder
+import io.github.xororz.localdream.ui.screens.models.architectureFilterOptions
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.LogCapture
 import java.io.BufferedOutputStream
@@ -960,151 +962,194 @@ fun ModelListScreen(navController: NavController, modifier: Modifier = Modifier)
                     1 -> npuModels
                     else -> ditModels
                 }
-                val models = filterHolder.filtered(allModels)
+                val archOptions = architectureFilterOptions(allModels)
+                val effectiveArch = filterState.archFilter
+                    .takeIf { it in archOptions } ?: ModelArchFilter.ALL
+                val models = filterHolder.filteredForPage(allModels)
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (page == 0 && !remoteActive) {
-                        item {
-                            AddCustomModelButton(
-                                onClick = { showCustomModelDialog = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (archOptions.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            archOptions.forEach { arch ->
+                                FilterChip(
+                                    selected = effectiveArch == arch,
+                                    onClick = { filterHolder.setArchFilter(arch) },
+                                    label = {
+                                        Text(
+                                            text = stringResource(
+                                                when (arch) {
+                                                    ModelArchFilter.ALL ->
+                                                        R.string.model_filter_all
 
-                    if (page == 1 && !remoteActive) {
-                        item {
-                            AddModelOutlinedCard(
-                                label = stringResource(R.string.add_custom_npu_model),
-                                accent = true,
-                                onClick = { showCustomNpuModelDialog = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
+                                                    ModelArchFilter.SD15 ->
+                                                        R.string.model_arch_sd15
 
-                    if (page == 2 && !remoteActive && DitEngine.isSupportedDevice()) {
-                        item {
-                            AddModelOutlinedCard(
-                                label = stringResource(R.string.add_custom_dit_model),
-                                accent = true,
-                                onClick = { showCustomDitModelDialog = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
+                                                    ModelArchFilter.SDXL ->
+                                                        R.string.model_arch_sdxl
 
-                    items(
-                        items = models,
-                        key = { model -> model.id },
-                    ) { model ->
-                        ModelCard(
-                            model = model,
-                            modifier = Modifier.animateItem(
-                                fadeInSpec = tween(Motion.DurationMedium),
-                                fadeOutSpec = tween(Motion.DurationMedium),
-                                placementSpec = Motion.springExpressiveSpatial(),
-                            ),
-                            isSelected = selectedModels.contains(model),
-                            isSelectionMode = isSelectionMode,
-                            isPinned = model.id in pinnedIds,
-                            onClick = {
-                                if (remoteActive) {
-                                    // The model runs on the host device, so this
-                                    // device's SoC support is irrelevant; just
-                                    // require the host to be reachable.
-                                    if (remoteRepository.online) {
-                                        navController.navigate(
-                                            Screen.ModelRun.createRoute(model.id, remote = true),
+                                                    ModelArchFilter.ANIMA ->
+                                                        R.string.model_arch_anima
+                                                },
+                                            ),
                                         )
-                                    } else {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(msgRemoteOffline)
-                                        }
-                                    }
-                                    return@ModelCard
-                                }
-                                if (!Model.isDeviceSupported() && !model.runOnCpu && !model.isCustom) {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(msgUnsupportNpu)
-                                    }
-                                    return@ModelCard
-                                }
-                                if (isSelectionMode) {
-                                    if (model.isDownloaded) {
-                                        selectedModels = if (selectedModels.contains(model)) {
-                                            selectedModels - model
-                                        } else {
-                                            selectedModels + model
-                                        }
-
-                                        if (selectedModels.isEmpty()) {
-                                            isSelectionMode = false
-                                        }
-                                    }
-                                } else {
-                                    if (!model.isDownloaded) {
-                                        showDownloadConfirm = model
-                                    } else {
-                                        navController.navigate(Screen.ModelRun.createRoute(model.id))
-                                    }
-                                }
-                            },
-                            onLongClick = {
-                                // Selection mode drives local file management
-                                // (pin/rename/delete); none of it applies to
-                                // the host's models.
-                                if (!remoteActive && model.isDownloaded && !isSelectionMode) {
-                                    isSelectionMode = true
-                                    selectedModels = setOf(model)
-                                }
-                            },
-                        )
+                                    },
+                                )
+                            }
+                        }
                     }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentPadding = PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (page == 0 && !remoteActive) {
+                            item {
+                                AddCustomModelButton(
+                                    onClick = { showCustomModelDialog = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
 
-                    if (models.isEmpty() && modelRepository.isLoaded) {
-                        item {
-                            var visible by remember { mutableStateOf(false) }
-                            LaunchedEffect(Unit) { visible = true }
-                            AnimatedVisibility(
-                                visible = visible,
-                                enter = fadeIn(animationSpec = Motion.Fade) + expandVertically(),
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 32.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.SearchOff,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(48.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    val filterActive = filterHolder.state.isActive
-                                    Text(
-                                        text = if (filterActive) {
-                                            stringResource(R.string.model_filter_no_match)
+                        if (page == 1 && !remoteActive) {
+                            item {
+                                AddModelOutlinedCard(
+                                    label = stringResource(R.string.add_custom_npu_model),
+                                    accent = true,
+                                    onClick = { showCustomNpuModelDialog = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+
+                        if (page == 2 && !remoteActive && DitEngine.isSupportedDevice()) {
+                            item {
+                                AddModelOutlinedCard(
+                                    label = stringResource(R.string.add_custom_dit_model),
+                                    accent = true,
+                                    onClick = { showCustomDitModelDialog = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+
+                        items(
+                            items = models,
+                            key = { model -> model.id },
+                        ) { model ->
+                            ModelCard(
+                                model = model,
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = tween(Motion.DurationMedium),
+                                    fadeOutSpec = tween(Motion.DurationMedium),
+                                    placementSpec = Motion.springExpressiveSpatial(),
+                                ),
+                                isSelected = selectedModels.contains(model),
+                                isSelectionMode = isSelectionMode,
+                                isPinned = model.id in pinnedIds,
+                                onClick = {
+                                    if (remoteActive) {
+                                        // The model runs on the host device, so this
+                                        // device's SoC support is irrelevant; just
+                                        // require the host to be reachable.
+                                        if (remoteRepository.online) {
+                                            navController.navigate(
+                                                Screen.ModelRun.createRoute(model.id, remote = true),
+                                            )
                                         } else {
-                                            when (page) {
-                                                0 -> stringResource(R.string.no_cpu_models)
-                                                1 -> stringResource(R.string.no_npu_models)
-                                                else -> stringResource(R.string.no_dit_models)
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(msgRemoteOffline)
                                             }
-                                        },
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        textAlign = TextAlign.Center,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    if (filterActive) {
-                                        TextButton(onClick = { filterHolder.clear() }) {
-                                            Text(stringResource(R.string.model_filter_clear))
+                                        }
+                                        return@ModelCard
+                                    }
+                                    if (!Model.isDeviceSupported() && !model.runOnCpu && !model.isCustom) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(msgUnsupportNpu)
+                                        }
+                                        return@ModelCard
+                                    }
+                                    if (isSelectionMode) {
+                                        if (model.isDownloaded) {
+                                            selectedModels = if (selectedModels.contains(model)) {
+                                                selectedModels - model
+                                            } else {
+                                                selectedModels + model
+                                            }
+
+                                            if (selectedModels.isEmpty()) {
+                                                isSelectionMode = false
+                                            }
+                                        }
+                                    } else {
+                                        if (!model.isDownloaded) {
+                                            showDownloadConfirm = model
+                                        } else {
+                                            navController.navigate(Screen.ModelRun.createRoute(model.id))
+                                        }
+                                    }
+                                },
+                                onLongClick = {
+                                    // Selection mode drives local file management
+                                    // (pin/rename/delete); none of it applies to
+                                    // the host's models.
+                                    if (!remoteActive && model.isDownloaded && !isSelectionMode) {
+                                        isSelectionMode = true
+                                        selectedModels = setOf(model)
+                                    }
+                                },
+                            )
+                        }
+
+                        if (models.isEmpty() && modelRepository.isLoaded) {
+                            item {
+                                var visible by remember { mutableStateOf(false) }
+                                LaunchedEffect(Unit) { visible = true }
+                                AnimatedVisibility(
+                                    visible = visible,
+                                    enter = fadeIn(animationSpec = Motion.Fade) + expandVertically(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 32.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.SearchOff,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(48.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        val filterActive = filterHolder.state.isActive
+                                        Text(
+                                            text = if (filterActive) {
+                                                stringResource(R.string.model_filter_no_match)
+                                            } else {
+                                                when (page) {
+                                                    0 -> stringResource(R.string.no_cpu_models)
+                                                    1 -> stringResource(R.string.no_npu_models)
+                                                    else -> stringResource(R.string.no_dit_models)
+                                                }
+                                            },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            textAlign = TextAlign.Center,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (filterActive) {
+                                            TextButton(onClick = { filterHolder.clear() }) {
+                                                Text(stringResource(R.string.model_filter_clear))
+                                            }
                                         }
                                     }
                                 }

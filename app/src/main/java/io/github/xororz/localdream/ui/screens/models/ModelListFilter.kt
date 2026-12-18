@@ -13,18 +13,55 @@ enum class ModelInstallFilter {
     DOWNLOADABLE,
 }
 
+/** Architecture chip for the model list; each page only offers the ones it contains. */
+enum class ModelArchFilter {
+    ALL,
+    SD15,
+    SDXL,
+    ANIMA,
+}
+
 @Immutable
 data class ModelListFilterState(
     val query: String = "",
     val installFilter: ModelInstallFilter = ModelInstallFilter.ALL,
+    val archFilter: ModelArchFilter = ModelArchFilter.ALL,
 ) {
-    val isActive: Boolean get() = query.isNotBlank() || installFilter != ModelInstallFilter.ALL
+    val isActive: Boolean
+        get() = query.isNotBlank() ||
+            installFilter != ModelInstallFilter.ALL ||
+            archFilter != ModelArchFilter.ALL
+}
+
+/** True when [model] belongs to the architecture bucket selected by [filter]. */
+fun modelMatchesArchFilter(model: Model, filter: ModelArchFilter): Boolean = when (filter) {
+    ModelArchFilter.ALL -> true
+    ModelArchFilter.SD15 -> !model.isSdxl && !model.isAnima && !model.isDit
+    ModelArchFilter.SDXL -> model.isSdxl
+    ModelArchFilter.ANIMA -> model.isAnima
+}
+
+/**
+ * Architecture chips worth showing for [models]: ALL plus only the buckets
+ * present on this page (a pure SD1.5 tab therefore shows no extra chips).
+ */
+fun architectureFilterOptions(models: List<Model>): List<ModelArchFilter> = buildList {
+    add(ModelArchFilter.ALL)
+    if (models.any { modelMatchesArchFilter(it, ModelArchFilter.SD15) }) {
+        add(ModelArchFilter.SD15)
+    }
+    if (models.any { modelMatchesArchFilter(it, ModelArchFilter.SDXL) }) {
+        add(ModelArchFilter.SDXL)
+    }
+    if (models.any { modelMatchesArchFilter(it, ModelArchFilter.ANIMA) }) {
+        add(ModelArchFilter.ANIMA)
+    }
 }
 
 /**
  * Pure filter applied per model page: case-insensitive substring match on name,
- * id or description, plus the install-status chip. Input order (pinned-first
- * sorting) is preserved.
+ * id or description, the install-status chip, and the architecture chip. Input
+ * order (pinned-first sorting) is preserved.
  */
 fun filterModels(models: List<Model>, state: ModelListFilterState): List<Model> {
     val query = state.query.trim().lowercase()
@@ -38,13 +75,13 @@ fun filterModels(models: List<Model>, state: ModelListFilterState): List<Model> 
             ModelInstallFilter.INSTALLED -> model.isDownloaded
             ModelInstallFilter.DOWNLOADABLE -> !model.isDownloaded
         }
-        matchesQuery && matchesInstall
+        matchesQuery && matchesInstall && modelMatchesArchFilter(model, state.archFilter)
     }
 }
 
 /**
- * Small state holder for the model-list search box and install-status chips.
- * Keeps query/filter mutation out of the screen and makes the filtering rule
+ * Small state holder for the model-list search box and filter chips. Keeps
+ * query/filter mutation out of the screen and makes the filtering rules
  * unit-testable.
  */
 class ModelListFilterStateHolder(initial: ModelListFilterState = ModelListFilterState()) {
@@ -59,9 +96,24 @@ class ModelListFilterStateHolder(initial: ModelListFilterState = ModelListFilter
         state = state.copy(installFilter = filter)
     }
 
+    fun setArchFilter(filter: ModelArchFilter) {
+        state = state.copy(archFilter = filter)
+    }
+
     fun clear() {
         state = ModelListFilterState()
     }
 
     fun filtered(models: List<Model>): List<Model> = filterModels(models, state)
+
+    /**
+     * Page-aware filtering: falls back to ALL when the selected architecture
+     * chip does not exist on this page (e.g. after switching tabs) without
+     * rewriting the stored selection.
+     */
+    fun filteredForPage(models: List<Model>): List<Model> {
+        val options = architectureFilterOptions(models)
+        val effective = if (state.archFilter in options) state.archFilter else ModelArchFilter.ALL
+        return filterModels(models, state.copy(archFilter = effective))
+    }
 }

@@ -723,4 +723,6 @@
     <string name="model_filter_installed">インストール済み</string>
     <string name="model_filter_downloadable">ダウンロード可</string>
     <string name="model_filter_no_match">現在の検索条件に一致するモデルはありません。</string>
-    <string name="model_filter_clear">フィルターをクリア</string></resources>
+    <string name="model_filter_clear">フィルターをクリア</string>    <string name="model_arch_sd15">SD 1.5</string>
+    <string name="model_arch_sdxl">SDXL</string>
+    <string name="model_arch_anima">Anima</string></resources>

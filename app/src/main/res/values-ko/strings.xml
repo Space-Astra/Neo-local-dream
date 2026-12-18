@@ -723,4 +723,6 @@
     <string name="model_filter_installed">설치됨</string>
     <string name="model_filter_downloadable">다운로드 가능</string>
     <string name="model_filter_no_match">현재 검색 조건에 맞는 모델이 없습니다.</string>
-    <string name="model_filter_clear">필터 지우기</string></resources>
+    <string name="model_filter_clear">필터 지우기</string>    <string name="model_arch_sd15">SD 1.5</string>
+    <string name="model_arch_sdxl">SDXL</string>
+    <string name="model_arch_anima">Anima</string></resources>
