@@ -110,7 +110,7 @@
 3. **`UpscaleScreen` 已接入 `BackendService`（`BACKEND_TYPE_UPSCALER`），卷帘对比、一键重置缩放与「送入 UltraFix」均已交付（`18b4b07`）**：结果区「送入 UltraFix」仅本地模式可用，弹窗列出本地已安装的 SDXL 模型（未按 DMD2 进一步过滤，由用户选择），确认后把 PNG 暂存到 `filesDir/ultrafix_pending.png` 并以 `action=ultrafix` 跳转 `Screen.ModelRun`；运行页在初始化后读取暂存文件（读取后删除）、仅 CFG≠1 时自动置 1.0、其余阻断显示 `UltrafixGuidanceDialog`，满足窗口尺寸直接打开 UltraFix 确认框，否则结果页 + Toast 提示先超分到长边 1024 以上。跨页面交接与暂存文件尚未在真机验证；独立超分的执行进度仍是不确定进度（原先每 tile 日志进度随私有进程一并移除）。
 4. **已交付**：`DrawScreen` 默认直触、Redo、按抬笔分段撤销（每次抬笔一条 `StrokePath`，连续同笔刷不再合并）、带标签紧凑工具栏；`InpaintScreen` 清空/反选蒙版/重置视图/色环提示；`RemoteScreen` IP 复制、最近主机记忆（上限 8 条）。**未交付**：RemoteScreen 二维码（仓库无扫码端也未引入二维码依赖）。
 5. **全局图库联动已交付（`de704f7`）**：`HistoryScreen` 预览可一键预载历史图到独立超分页；参数对话框的「reproduce」/「img2img」通过 `Screen.ModelRun` 的可选 `action=reproduce|edit` 与 `historyId` 跳到对应模型的运行页，运行页初始化后读取历史条目、校验模型归属并应用全部记录参数（img2img 还会解码原图送入 `sendBitmapToImg2img`）。仅在目标模型**本地已安装**时跳转，否则 Toast 提示；**跨设备/远程模型的图库联动与历史条目已被删除的竞态未在真机验证**。`Screen.Upscale` 路由新增可选 `imagePath` 参数，`SettingsScreen` 改用 `createRoute()`；`GalleryRunAction` 另含 `ULTRAFIX`（`action=ultrafix`，不要求 `historyId`，载荷来自暂存 PNG）。**DiT 运行时 LoRA、多文本编码器、自定义采样器**仍属 Phase 4（需改 C++）。
-6. **Phase 3 新交互均未在真机/模拟器验证界面手感与运行行为**：仓库无原生推理二进制与设备，仅完成 Kotlin 编译、双变体单测、detekt/ktlint 与 debug APK 打包（导航路由匹配与一次性交接流程也未在运行态验证）。
+6. **Phase 3 新交互均未在真机/模拟器验证界面手感与运行行为**：仓库无原生推理二进制与设备，仅完成 Kotlin 编译、双变体单测、detekt/ktlint 与 debug APK 打包（导航路由匹配与一次性交接流程也未在运行态验证）。**release 构建冒烟已通过**（2026-12-18 23:44）：用 `build/release-smoke.jks` 一次性临时自签 keystore 注入 `RELEASE_STORE_*` 属性，`assembleBasicRelease assembleFilterRelease` 共 105 任务、`BUILD SUCCESSFUL in 5m 43s`，两变体均过 `minifyReleaseWithR8` + `isShrinkResources=true` + `lintVitalRelease`；产出 release APK basic 7,248,764 字节 / filter 18,259,931 字节、R8 mapping 约 72.4/72.5 MB。该 keystore 仅用于构建验证（在 ignored `build/` 下），不可当发布包；真机启动/触控/EXIF/路由仍**未测**。
 
 ---
 
@@ -174,7 +174,7 @@
 - Phase 2 历史中出现过一次 reset + recommit：`e054a87`、`5881e22`、`e3e07fa` 是已被替换的旧提交，**以 `06996068` 为准**，不要引用或 cherry-pick 那几个哈希。
 
 ### 6.2 下一步与规范
-- **Phase 3 剩余工作**（详见 Project.md 第 0 节与 4.2）：① 继续把 `ModelRunScreen` 主函数里的历史详情/批量保存删除/分享导入/结果与参考图流程迁入 StateHolder/ViewModel，并评估把参数域的薄代理收拢为单一 `GenerationParameterState`；② 继续收拢 `ModelListScreen` 主函数里的派生排序/分页/下载确认/删除保存协调逻辑（三个 StateHolder 与六个 UI 文件已交付 `e59c87b`）；③ RemoteScreen 二维码（需先引入二维码库或自研编码并配合扫码端）；④ 对 `action=ultrafix`/`imagePath` 等新路由与交接流程、以及重写后的自绘裁剪屏（触控缩放/平移/EXIF 旋转图）做真机冒烟；release 构建与 R8 验证也待补。Phase 3 仍为纯 Kotlin，不要顺手改 `app/src/main/cpp`。
+- **Phase 3 剩余工作**（详见 Project.md 第 0 节与 4.2）：① 继续把 `ModelRunScreen` 主函数里的历史详情/批量保存删除/分享导入/结果与参考图流程迁入 StateHolder/ViewModel，并评估把参数域的薄代理收拢为单一 `GenerationParameterState`；② 继续收拢 `ModelListScreen` 主函数里的派生排序/分页/下载确认/删除保存协调逻辑（三个 StateHolder 与六个 UI 文件已交付 `e59c87b`）；③ RemoteScreen 二维码（需先引入二维码库或自研编码并配合扫码端）；④ 对 `action=ultrafix`/`imagePath` 等新路由与交接流程、以及重写后的自绘裁剪屏（触控缩放/平移/EXIF 旋转图）做真机/模拟器冒烟；release R8 构建冒烟已通过（临时自签 keystore，见 4.2 第 6 条），但仍缺设备运行验证。Phase 3 仍为纯 Kotlin，不要顺手改 `app/src/main/cpp`。
 - **Phase 4 单独开线**：C++ ABI v6、CI 交叉编译，需 Linux 工具链。
 - 单次 PR / Commit 聚焦一个阶段内的单一目标；Commit 信息沿用 Conventional Commits：`feat:`、`fix:`、`perf:`、`refactor:`、`docs:`、`test:`、`chore:`。
 - 每次阶段完成时同步更新 [Project.md](./Project.md) 中的进度状态表与本文件的进度/路径说明，保持文档与代码真实状态一致；合并前复跑 5.2 全量验证并做真机冒烟。
