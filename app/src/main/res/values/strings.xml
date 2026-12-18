@@ -711,4 +711,10 @@
     <string name="ultrafix_blocker_not_sdxl">UltraFix only works on SDXL DMD2-class few-step models.</string>
     <string name="ultrafix_blocker_img2img">This model was loaded without the img2img VAE encoder. Enable img2img in the app settings and reload the model.</string>
     <string name="ultrafix_blocker_cfg">CFG must be 1.0 (currently %1$s).</string>
-    <string name="ultrafix_apply_recommended">Apply recommended settings (CFG 1.0)</string></resources>
+    <string name="ultrafix_apply_recommended">Apply recommended settings (CFG 1.0)</string>    <string name="inpaint_clear_title">Clear mask?</string>
+    <string name="inpaint_clear_confirm">All painted strokes and the invert state will be removed.</string>
+    <string name="inpaint_clear_action">Clear mask</string>
+    <string name="inpaint_invert">Invert mask</string>
+    <string name="inpaint_reset_view">Reset view</string>    <string name="draw_color">Color</string>
+    <string name="draw_clone">Clone</string>
+    <string name="draw_touchpad">Touchpad</string></resources>

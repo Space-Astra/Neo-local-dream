@@ -700,4 +700,10 @@
     <string name="ultrafix_blocker_not_sdxl">UltraFix는 SDXL 저스텝(DMD2 계열) 모델에서만 작동합니다.</string>
     <string name="ultrafix_blocker_img2img">이 모델은 img2img용 VAE 인코더 없이 로드되었습니다. 설정에서 img2img를 켜고 모델을 다시 로드하세요.</string>
     <string name="ultrafix_blocker_cfg">CFG는 1.0이어야 합니다(현재 %1$s).</string>
-    <string name="ultrafix_apply_recommended">추천 설정 적용(CFG 1.0)</string></resources>
+    <string name="ultrafix_apply_recommended">추천 설정 적용(CFG 1.0)</string>    <string name="inpaint_clear_title">마스크를 지울까요?</string>
+    <string name="inpaint_clear_confirm">그린 획과 반전 상태가 모두 지워집니다.</string>
+    <string name="inpaint_clear_action">마스크 지우기</string>
+    <string name="inpaint_invert">마스크 반전</string>
+    <string name="inpaint_reset_view">보기 초기화</string>    <string name="draw_color">색상</string>
+    <string name="draw_clone">복제</string>
+    <string name="draw_touchpad">터치패드</string></resources>

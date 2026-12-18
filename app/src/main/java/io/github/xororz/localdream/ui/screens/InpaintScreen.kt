@@ -61,6 +61,8 @@ import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
+import io.github.xororz.localdream.ui.screens.inpaint.contrastTintFor
+import io.github.xororz.localdream.ui.screens.inpaint.invertMaskAlphaInPlace
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import kotlin.math.max
@@ -76,13 +78,18 @@ enum class ToolMode {
 
 data class PathData(val points: List<Offset>, val size: Float, val mode: ToolMode, val color: Int = Color.WHITE)
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalLayoutApi::class,
+)
 @Composable
 fun InpaintScreen(
     originalBitmap: Bitmap,
     existingMaskBitmap: Bitmap? = null,
     existingPathHistory: List<PathData>? = null,
-    onInpaintComplete: (String, Bitmap, Bitmap, List<PathData>) -> Unit,
+    existingMaskInverted: Boolean = false,
+    onInpaintComplete: (String, Bitmap, Bitmap, List<PathData>, Boolean) -> Unit,
     onCancel: () -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -160,6 +167,10 @@ fun InpaintScreen(
         }
     }
     val redoStack = remember { mutableStateListOf<PathData>() }
+    // When true the effective mask is the complement of the painted strokes.
+    // Preview, export and the state handed back to the run screen all agree.
+    var maskInverted by remember { mutableStateOf(existingMaskInverted) }
+    var showClearMaskConfirm by remember { mutableStateOf(false) }
 
     val brushPaint = remember {
         Paint().apply {
@@ -271,6 +282,9 @@ fun InpaintScreen(
             }
         }
 
+        if (maskInverted) {
+            invertMaskAlphaInPlace(target)
+        }
         activeBufferIndex = nextIndex
         committedMaskImage = target.asImageBitmap()
     }
@@ -305,13 +319,22 @@ fun InpaintScreen(
                         }
                         finalMaskCanvas.drawPath(exportPath, paint)
                     }
+                    if (maskInverted) {
+                        invertMaskAlphaInPlace(maskBitmap)
+                    }
 
                     val byteArrayOutputStream = ByteArrayOutputStream()
                     maskBitmap.compress(Bitmap.CompressFormat.PNG, 100, byteArrayOutputStream)
                     val byteArray = byteArrayOutputStream.toByteArray()
                     Base64.getEncoder().encodeToString(byteArray)
                 }
-                onInpaintComplete(base64String, originalBitmap, maskBitmap, historySnapshot)
+                onInpaintComplete(
+                    base64String,
+                    originalBitmap,
+                    maskBitmap,
+                    historySnapshot,
+                    maskInverted,
+                )
             } catch (e: Exception) {
                 errorMessage = msgErrorWithDetail.format(e.message ?: msgUnknownError)
                 e.printStackTrace()
@@ -337,13 +360,46 @@ fun InpaintScreen(
         }
     }
 
+    fun clearMask() {
+        pathHistory.clear()
+        redoStack.clear()
+        currentPathPoints.clear()
+        isDrawing = false
+        maskInverted = false
+        liveStrokeTick++
+    }
+
     BackHandler { onCancel() }
 
     LaunchedEffect(
         pathHistory.size,
         displayUpdateTrigger,
+        maskInverted,
     ) {
         rebuildCommittedMask()
+    }
+
+    if (showClearMaskConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearMaskConfirm = false },
+            title = { Text(stringResource(R.string.inpaint_clear_title)) },
+            text = { Text(stringResource(R.string.inpaint_clear_confirm)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearMaskConfirm = false
+                        clearMask()
+                    },
+                ) {
+                    Text(stringResource(R.string.inpaint_clear_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearMaskConfirm = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
 
     if (showColorPicker) {
@@ -749,6 +805,8 @@ fun InpaintScreen(
                                 val indicatorSize = with(density) { brushSizeDpValue.dp }
                                 val eraserColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
                                 val borderColor = MaterialTheme.colorScheme.outlineVariant
+                                // Visible color ring + palette glyph so the swatch
+                                // reads as a button that opens the color picker.
                                 Box(
                                     modifier = Modifier
                                         .size(indicatorSize.coerceAtMost(50.dp))
@@ -761,8 +819,12 @@ fun InpaintScreen(
                                             },
                                         )
                                         .border(
-                                            width = 1.dp,
-                                            color = borderColor,
+                                            width = 2.dp,
+                                            color = if (currentToolMode == ToolMode.BRUSH) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                borderColor
+                                            },
                                             shape = CircleShape,
                                         )
                                         .clickable(enabled = currentToolMode == ToolMode.BRUSH) {
@@ -770,7 +832,17 @@ fun InpaintScreen(
                                                 showColorPicker = true
                                             }
                                         },
-                                )
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (currentToolMode == ToolMode.BRUSH) {
+                                        Icon(
+                                            imageVector = Icons.Default.Palette,
+                                            contentDescription = stringResource(R.string.brush_color),
+                                            tint = ComposeColor(contrastTintFor(brushColor)),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -807,6 +879,44 @@ fun InpaintScreen(
                                 )
                                 Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
                                 Text(stringResource(R.string.redo))
+                            }
+                        }
+
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                8.dp,
+                                Alignment.CenterHorizontally,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            FilledTonalButton(
+                                onClick = { showClearMaskConfirm = true },
+                                enabled = (pathHistory.isNotEmpty() || maskInverted) && !isLoading,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(stringResource(R.string.inpaint_clear_action))
+                            }
+                            FilledTonalButton(
+                                onClick = { maskInverted = !maskInverted },
+                                enabled = !isLoading,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(stringResource(R.string.inpaint_invert))
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    scale = 1f
+                                    offsetX = 0f
+                                    offsetY = 0f
+                                },
+                                enabled = (scale != 1f || offsetX != 0f || offsetY != 0f) &&
+                                    !isLoading,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Text(stringResource(R.string.inpaint_reset_view))
                             }
                         }
                     }

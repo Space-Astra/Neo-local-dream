@@ -700,4 +700,10 @@
     <string name="ultrafix_blocker_not_sdxl">UltraFix は SDXL の少ステップ系（DMD2 クラス）モデル専用です。</string>
     <string name="ultrafix_blocker_img2img">このモデルは img2img 用の VAE エンコーダーなしで読み込まれています。設定で img2img を有効にしてモデルを再読み込みしてください。</string>
     <string name="ultrafix_blocker_cfg">CFG は 1.0 である必要があります（現在 %1$s）。</string>
-    <string name="ultrafix_apply_recommended">推奨設定を適用（CFG 1.0）</string></resources>
+    <string name="ultrafix_apply_recommended">推奨設定を適用（CFG 1.0）</string>    <string name="inpaint_clear_title">マスクをクリアしますか？</string>
+    <string name="inpaint_clear_confirm">描いたストロークと反転状態がすべて消去されます。</string>
+    <string name="inpaint_clear_action">マスクをクリア</string>
+    <string name="inpaint_invert">マスクを反転</string>
+    <string name="inpaint_reset_view">表示をリセット</string>    <string name="draw_color">カラー</string>
+    <string name="draw_clone">クローン</string>
+    <string name="draw_touchpad">タッチパッド</string></resources>

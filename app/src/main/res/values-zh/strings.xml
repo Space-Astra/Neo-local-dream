@@ -700,4 +700,10 @@
     <string name="ultrafix_blocker_not_sdxl">UltraFix 仅支持 SDXL 低步数（DMD2 类）模型。</string>
     <string name="ultrafix_blocker_img2img">当前模型未加载图生图所需的 VAE 编码器。请在设置中开启 img2img 后重新加载模型。</string>
     <string name="ultrafix_blocker_cfg">CFG 必须为 1.0（当前为 %1$s）。</string>
-    <string name="ultrafix_apply_recommended">一键应用推荐设置（CFG 1.0）</string></resources>
+    <string name="ultrafix_apply_recommended">一键应用推荐设置（CFG 1.0）</string>    <string name="inpaint_clear_title">清空蒙版？</string>
+    <string name="inpaint_clear_confirm">将清除所有已绘制的笔迹和反选状态。</string>
+    <string name="inpaint_clear_action">清空蒙版</string>
+    <string name="inpaint_invert">反选蒙版</string>
+    <string name="inpaint_reset_view">重置视图</string>    <string name="draw_color">颜色</string>
+    <string name="draw_clone">仿制</string>
+    <string name="draw_touchpad">触控板</string></resources>

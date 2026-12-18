@@ -557,6 +557,7 @@ fun ModelRunScreen(
     var maskBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isInpaintMode by remember { mutableStateOf(false) }
     var savedPathHistory by remember { mutableStateOf<List<PathData>?>(null) }
+    var savedMaskInverted by remember { mutableStateOf(false) }
     var cropRect by remember { mutableStateOf<AndroidRect?>(null) }
 
     var showDrawScreen by remember { mutableStateOf(false) }
@@ -659,6 +660,7 @@ fun ModelRunScreen(
         isInpaintMode = false
         cropRect = null
         savedPathHistory = null
+        savedMaskInverted = false
         base64EncodeDone = false
         hasOriginalImageForStitch = false
     }
@@ -897,11 +899,17 @@ fun ModelRunScreen(
         }
     }
 
-    fun handleInpaintComplete(maskBase64: String, maskBmp: Bitmap, pathHistory: List<PathData>) {
+    fun handleInpaintComplete(
+        maskBase64: String,
+        maskBmp: Bitmap,
+        pathHistory: List<PathData>,
+        maskInverted: Boolean,
+    ) {
         showInpaintScreen = false
         isInpaintMode = true
         maskBitmap = maskBmp
         savedPathHistory = pathHistory
+        savedMaskInverted = maskInverted
 
         scope.launch(Dispatchers.IO) {
             try {
@@ -931,6 +939,7 @@ fun ModelRunScreen(
                     isInpaintMode = false
                     maskBitmap = null
                     savedPathHistory = null
+                    savedMaskInverted = false
                 }
             }
         }
@@ -1172,6 +1181,7 @@ fun ModelRunScreen(
         isInpaintMode = false
         cropRect = null
         savedPathHistory = null
+        savedMaskInverted = false
         base64EncodeDone = false
         hasOriginalImageForStitch = false
     }
@@ -2823,6 +2833,7 @@ fun ModelRunScreen(
                                                 maskBitmap = null
                                                 isInpaintMode = false
                                                 savedPathHistory = null
+                                                savedMaskInverted = false
                                             },
                                             modifier = Modifier
                                                 .size(24.dp)
@@ -3239,8 +3250,9 @@ fun ModelRunScreen(
                 originalBitmap = croppedBitmap!!,
                 existingMaskBitmap = if (isInpaintMode) maskBitmap else null,
                 existingPathHistory = savedPathHistory,
-                onInpaintComplete = { maskBase64, originalBitmap, maskBitmap, pathHistory ->
-                    handleInpaintComplete(maskBase64, maskBitmap, pathHistory)
+                existingMaskInverted = if (isInpaintMode) savedMaskInverted else false,
+                onInpaintComplete = { maskBase64, originalBitmap, maskBitmap, pathHistory, maskInverted ->
+                    handleInpaintComplete(maskBase64, maskBitmap, pathHistory, maskInverted)
                 },
                 onCancel = {
                     showInpaintScreen = false

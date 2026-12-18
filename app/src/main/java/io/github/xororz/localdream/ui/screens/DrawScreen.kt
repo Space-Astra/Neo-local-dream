@@ -24,6 +24,8 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,13 +40,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Approval
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FormatPaint
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.TouchApp
@@ -84,7 +87,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -118,9 +123,6 @@ data class StrokePath(
     val blurRadius: Float = 0f,
     val cloneShader: BitmapShader? = null,
 )
-
-private fun StrokePath.matchesBrush(color: Color, width: Float, alpha: Float, blur: Float, shader: BitmapShader?): Boolean = !isEraser && this.color == color && strokeWidth == width && this.alpha == alpha &&
-    blurRadius == blur && cloneShader == shader
 
 private val eraserXfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
 
@@ -189,6 +191,9 @@ fun DrawScreen(
     var eraserBlur by remember { mutableFloatStateOf(prefs.getFloat("eraser_blur", 0f)) }
 
     val paths = remember { mutableStateListOf<StrokePath>() }
+    // Undone strokes leave the canvas in LIFO order and can be restored; any
+    // new stroke or clearing the canvas drops the redo history.
+    val redoPaths = remember { mutableStateListOf<StrokePath>() }
     var currentPath by remember { mutableStateOf<Path?>(null) }
     var pathUpdateTrigger by remember { mutableIntStateOf(0) }
     var committedVersion by remember { mutableIntStateOf(0) }
@@ -221,7 +226,8 @@ fun DrawScreen(
     var isEraserMode by remember { mutableStateOf(false) }
     var isPickerMode by remember { mutableStateOf(false) }
     var isZoomMode by remember { mutableStateOf(false) }
-    var isTouchpadMode by remember { mutableStateOf(true) }
+    // Direct touch is the default; the relative touchpad is opt-in.
+    var isTouchpadMode by remember { mutableStateOf(false) }
 
     var cloneMode by remember { mutableStateOf(CloneMode.OFF) }
     var activeCloneShader by remember { mutableStateOf<BitmapShader?>(null) }
@@ -237,7 +243,6 @@ fun DrawScreen(
     val currentSize = if (isEraserMode) eraserSize else brushSize
     val currentAlpha = if (isEraserMode) eraserAlpha else brushAlpha
     val currentBlur = if (isEraserMode) eraserBlur else brushBlur
-    var forceNewLayerNextDraw by remember { mutableStateOf(false) }
 
     var showClearDialog by remember { mutableStateOf(false) }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
@@ -399,22 +404,22 @@ fun DrawScreen(
                         onTouchpadModeChange = { isTouchpadMode = it },
                         onUndo = {
                             if (paths.isNotEmpty()) {
-                                paths.removeAt(paths.lastIndex)
+                                redoPaths.add(paths.removeAt(paths.lastIndex))
                                 committedVersion++
                             }
                         },
+                        onRedo = {
+                            if (redoPaths.isNotEmpty()) {
+                                paths.add(redoPaths.removeAt(redoPaths.lastIndex))
+                                committedVersion++
+                            }
+                        },
+                        canUndo = paths.isNotEmpty() && !isSaving,
+                        canRedo = redoPaths.isNotEmpty() && !isSaving,
                         onClearAll = {
                             showClearDialog = true
                         },
                         onAdjustmentStateChange = { isDragging -> isAdjustingBrush = isDragging },
-                        onNewLayerClick = {
-                            forceNewLayerNextDraw = true
-                            Toast.makeText(
-                                context,
-                                "New layer",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        },
                         cloneMode = cloneMode,
                         onCloneModeClick = {
                             when (cloneMode) {
@@ -593,24 +598,21 @@ fun DrawScreen(
                                         val snapBlur = if (isEraserMode) eraserBlur else brushBlur
                                         val snapShader =
                                             if (cloneMode == CloneMode.DRAWING && !isEraserMode) activeCloneShader else null
-                                        val lastStroke = paths.lastOrNull()
-
-                                        if (!isEraserMode && !forceNewLayerNextDraw && lastStroke?.matchesBrush(snapColor, snapWidth, snapAlpha, snapBlur, snapShader) == true) {
-                                            lastStroke.path.addPath(finishedPath)
-                                        } else {
-                                            paths.add(
-                                                StrokePath(
-                                                    finishedPath,
-                                                    snapColor,
-                                                    snapWidth,
-                                                    snapAlpha,
-                                                    isEraserMode,
-                                                    snapBlur,
-                                                    snapShader,
-                                                ),
-                                            )
-                                            forceNewLayerNextDraw = false
-                                        }
+                                        // One StrokePath per pen-up segment: every stroke
+                                        // is its own undo step, even with identical brush
+                                        // settings.
+                                        paths.add(
+                                            StrokePath(
+                                                finishedPath,
+                                                snapColor,
+                                                snapWidth,
+                                                snapAlpha,
+                                                isEraserMode,
+                                                snapBlur,
+                                                snapShader,
+                                            ),
+                                        )
+                                        redoPaths.clear()
                                         committedVersion++
                                     }
                                 }
@@ -751,6 +753,7 @@ fun DrawScreen(
                 TextButton(
                     onClick = {
                         paths.clear()
+                        redoPaths.clear()
                         zoomScale = 1f
                         zoomOffset = Offset.Zero
                         imageCoordinates?.let { previewOffset = Offset(it.size.width / 2f, it.size.height / 2f) }
@@ -771,6 +774,7 @@ fun DrawScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BrushToolsComponent(
     currentColor: Color,
@@ -790,9 +794,11 @@ fun BrushToolsComponent(
     isTouchpadMode: Boolean,
     onTouchpadModeChange: (Boolean) -> Unit,
     onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    canUndo: Boolean,
+    canRedo: Boolean,
     onClearAll: () -> Unit,
     onAdjustmentStateChange: (Boolean) -> Unit,
-    onNewLayerClick: () -> Unit,
     cloneMode: CloneMode,
     onCloneModeClick: () -> Unit,
 ) {
@@ -854,83 +860,123 @@ fun BrushToolsComponent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            // horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // Current color / Select color
-            FilledIconButton(
-                onClick = onColorClick,
-                enabled = !isEraserMode && cloneMode == CloneMode.OFF,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = currentColor, // Color shown while the button is active
-                    disabledContainerColor = currentColor.copy(alpha = 0.38f),
-                ),
-            ) {}
-
-            // Pipette
-            FilledIconToggleButton(checked = isPickerMode, onCheckedChange = onPickerModeChange) {
-                Icon(imageVector = Icons.Default.Colorize, contentDescription = stringResource(R.string.draw_pipette))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                FilledIconButton(
+                    onClick = onColorClick,
+                    enabled = !isEraserMode && cloneMode == CloneMode.OFF,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = currentColor,
+                        contentColor = if (currentColor.luminance() > 0.5f) {
+                            Color.Black
+                        } else {
+                            Color.White
+                        },
+                        disabledContainerColor = currentColor.copy(alpha = 0.38f),
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Palette,
+                        contentDescription = stringResource(R.string.draw_color),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                ToolLabel(stringResource(R.string.draw_color))
             }
-
-            // Stamp / Clone
-            FilledIconToggleButton(checked = (cloneMode != CloneMode.OFF), onCheckedChange = { onCloneModeClick() }) {
-                Icon(
-                    imageVector = when (cloneMode) {
-                        CloneMode.OFF -> Icons.Default.Approval
-                        CloneMode.SELECTING -> Icons.Default.SelectAll
-                        CloneMode.DRAWING -> Icons.Default.Brush
-                    },
-                    contentDescription = when (cloneMode) {
-                        CloneMode.OFF -> "Stamp disabled"
-                        CloneMode.SELECTING -> "Selecting"
-                        CloneMode.DRAWING -> "Drawing"
-                    },
-                )
-            }
-
-            // Eraser
-            FilledIconToggleButton(checked = isEraserMode, onCheckedChange = onEraserModeChange) {
-                Icon(imageVector = Icons.Default.ContentCut, contentDescription = stringResource(R.string.draw_eraser))
-            }
-
-            // New layer
-            FilledIconToggleButton(checked = false, onCheckedChange = { onNewLayerClick() }) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = stringResource(R.string.draw_new_layer))
-            }
-
-            // Undo
-            FilledIconToggleButton(checked = false, onCheckedChange = { onUndo() }) {
-                Icon(imageVector = Icons.AutoMirrored.Default.Undo, contentDescription = stringResource(R.string.undo))
-            }
+            DrawToolButton(
+                checked = isPickerMode,
+                onCheckedChange = onPickerModeChange,
+                icon = Icons.Default.Colorize,
+                label = stringResource(R.string.draw_pipette),
+            )
+            DrawToolButton(
+                checked = cloneMode != CloneMode.OFF,
+                onCheckedChange = { onCloneModeClick() },
+                icon = when (cloneMode) {
+                    CloneMode.OFF -> Icons.Default.Approval
+                    CloneMode.SELECTING -> Icons.Default.SelectAll
+                    CloneMode.DRAWING -> Icons.Default.Brush
+                },
+                label = stringResource(R.string.draw_clone),
+            )
+            DrawToolButton(
+                checked = isEraserMode,
+                onCheckedChange = onEraserModeChange,
+                icon = Icons.Default.FormatPaint,
+                label = stringResource(R.string.draw_eraser),
+            )
+            DrawToolButton(
+                checked = false,
+                onCheckedChange = { if (canUndo) onUndo() },
+                icon = Icons.AutoMirrored.Filled.Undo,
+                label = stringResource(R.string.undo),
+                enabled = canUndo,
+            )
+            DrawToolButton(
+                checked = false,
+                onCheckedChange = { if (canRedo) onRedo() },
+                icon = Icons.AutoMirrored.Filled.Redo,
+                label = stringResource(R.string.redo),
+                enabled = canRedo,
+            )
+            DrawToolButton(
+                checked = isZoomMode,
+                onCheckedChange = onZoomModeChange,
+                icon = Icons.Default.Search,
+                label = stringResource(R.string.draw_zoom),
+            )
+            DrawToolButton(
+                checked = isTouchpadMode,
+                onCheckedChange = onTouchpadModeChange,
+                icon = Icons.Default.TouchApp,
+                label = stringResource(R.string.draw_touchpad),
+            )
+            DrawToolButton(
+                checked = false,
+                onCheckedChange = { onClearAll() },
+                icon = Icons.Default.Delete,
+                label = stringResource(R.string.draw_clear_all),
+            )
         }
+    }
+}
 
-        Spacer(modifier = Modifier.height(8.dp))
+@Composable
+private fun ToolLabel(label: String) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 1,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            // horizontalArrangement = Arrangement.Spa,
-            verticalAlignment = Alignment.CenterVertically,
+@Composable
+private fun DrawToolButton(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean = true,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledIconToggleButton(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
         ) {
-            // Zoom
-            FilledIconToggleButton(checked = isZoomMode, onCheckedChange = onZoomModeChange) {
-                Icon(imageVector = Icons.Default.Search, contentDescription = stringResource(R.string.draw_zoom))
-            }
-
-            // Touch mode
-            FilledIconToggleButton(
-                checked = !isTouchpadMode,
-                onCheckedChange = { isChecked -> onTouchpadModeChange(!isChecked) },
-            ) {
-                Icon(imageVector = Icons.Default.TouchApp, contentDescription = stringResource(R.string.draw_touch_mode))
-            }
-
-            // Clear all
-            FilledIconToggleButton(checked = false, onCheckedChange = { onClearAll() }) {
-                Icon(imageVector = Icons.Default.Delete, contentDescription = stringResource(R.string.draw_clear_all))
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                modifier = Modifier.size(20.dp),
+            )
         }
+        ToolLabel(label)
     }
 }
 
