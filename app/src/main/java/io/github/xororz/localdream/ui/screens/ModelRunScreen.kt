@@ -835,7 +835,7 @@ fun ModelRunScreen(
         showCropScreen = true
     }
 
-    @Suppress("UnusedParameter") // base64String from cropify callback is re-derived later
+    @Suppress("UnusedParameter") // base64String from the crop screen is re-derived below
     fun handleCropComplete(base64String: String, bitmap: Bitmap, rect: AndroidRect) {
         showCropScreen = false
         val sourceUri = imageUriForCrop
@@ -843,19 +843,15 @@ fun ModelRunScreen(
         imageUriForCrop = null
         hasOriginalImageForStitch = true
 
-        // CropImageScreen returns the cropped bitmap via cropify, whose output
-        // can carry a sub-pixel offset relative to the cropRect we computed
-        // from frameRect / imageRect. That's invisible when the patch is later
-        // pasted back as a whole (SD1.5 / SDXL 1:1), but in SDXL aspect-pad
-        // mode the patch goes through scale → pad → backend center-crop →
-        // scale-back, and the per-step rounding leaks the offset as a
-        // few-pixel stitch misalignment.
-        //
-        // Fix: re-crop directly from the original image using BitmapRegionDecoder
-        // so the bitmap content is *strictly* the cropRect region in the
-        // original's coordinate space. cropRect is also clamped to the original
-        // bounds, and the clamped value is saved so stitch later paints to the
-        // exact same pixel range we cropped from.
+        // CropImageScreen reports the exact integer crop rectangle in its
+        // decoded bitmap's coordinate space and crops that region itself.
+        // Re-crop the same rectangle from the full-resolution source through
+        // BitmapRegionDecoder so the uploaded patch keeps the original's detail
+        // (the crop screen decodes a working copy capped at 4096 px on the long
+        // side), and fall back to the supplied bitmap if that region decode
+        // fails. The rectangle is clamped to the original bounds and the clamped
+        // value is saved so stitching later paints to the exact same pixels we
+        // cropped from.
         scope.launch(Dispatchers.IO) {
             try {
                 base64EncodeDone = false
@@ -899,7 +895,7 @@ fun ModelRunScreen(
                 } catch (e: Exception) {
                     Log.w(
                         "ModelRunScreen",
-                        "BitmapRegionDecoder failed, fall back to cropify bitmap: ${e.message}",
+                        "BitmapRegionDecoder failed, falling back to crop bitmap: ${e.message}",
                     )
                     null
                 }

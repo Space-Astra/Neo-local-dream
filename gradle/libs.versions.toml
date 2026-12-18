@@ -18,7 +18,6 @@ material-icons = "1.7.8"
 datastore = "1.1.7"
 material3-xml = "1.12.0"
 coil-compose = "2.4.0"
-cropify = "0.5.1"
 room = "2.8.4"
 paging = "3.3.6"
 ksp = "2.3.8"
@@ -52,7 +51,6 @@ androidx-material-icons-extended = { group = "androidx.compose.material", name =
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 material3-xml = { group = "com.google.android.material", name = "material", version.ref = "material3-xml" }
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil-compose" }
-cropify = { module = "com.github.MoyuruAizawa:cropify", version.ref = "cropify" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-paging = { group = "androidx.room", name = "room-paging", version.ref = "room" }

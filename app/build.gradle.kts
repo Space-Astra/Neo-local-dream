@@ -148,7 +148,6 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.material3.xml)
     implementation(libs.coil.compose)
-    implementation(libs.cropify)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.room.paging)
