@@ -178,6 +178,7 @@ import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
 import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.modelrun.UltrafixGuidanceDialog
 import io.github.xororz.localdream.ui.screens.modelrun.buildPresetApplication
+import io.github.xororz.localdream.ui.screens.modelrun.buildReproduceParameterUpdate
 import io.github.xororz.localdream.ui.screens.modelrun.effectiveBatchCount
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
 import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
@@ -734,62 +735,32 @@ fun ModelRunScreen(
      * (their denoise is stored as a strength but edited as a step count).
      */
     fun applyReproducedParams(params: GenerationParameters, selectedFields: Set<ParamShareField>) {
-        if (ParamShareField.PROMPT in selectedFields) {
-            promptField.replaceText(params.prompt)
+        val update = buildReproduceParameterUpdate(
+            params = params,
+            selectedFields = selectedFields,
+            isFixedCanvas = model?.usesFixedCanvas == true,
+            useImg2img = useImg2img,
+            currentAspectRatio = aspectRatio,
+            currentUltrafixDenoiseSteps = ultrafixDenoiseSteps,
+        )
+        update.prompt?.let { promptField.replaceText(it) }
+        update.negativePrompt?.let { negativePromptField.replaceText(it) }
+        update.steps?.let { steps = it }
+        update.cfg?.let { cfg = it }
+        update.seed?.let { seed = it }
+        update.scheduler?.let { scheduler = it }
+        update.denoiseStrength?.let { denoiseStrength = it }
+        update.ultrafixSteps?.let { ultrafixSteps = it }
+        update.ultrafixDenoiseSteps?.let { ultrafixDenoiseSteps = it }
+        update.aspectRatio?.let {
+            aspectRatio = it
+            clearImg2imgState()
         }
-        if (ParamShareField.NEGATIVE_PROMPT in selectedFields) {
-            negativePromptField.replaceText(params.negativePrompt)
-        }
-        val isUltrafixParams = params.mode == GenerationMode.ULTRAFIX
-        if (ParamShareField.STEPS in selectedFields) {
-            if (isUltrafixParams) {
-                ultrafixSteps = params.steps.toFloat()
-                val maxDenoiseSteps = minOf(
-                    GenerationDefaults.ULTRAFIX_DENOISE_STEPS_MAX,
-                    ultrafixSteps.roundToInt(),
-                )
-                ultrafixDenoiseSteps = ultrafixDenoiseSteps.coerceIn(0, maxDenoiseSteps)
-            } else {
-                steps = params.steps.toFloat()
-            }
-        }
-        if (ParamShareField.CFG in selectedFields) {
-            cfg = params.cfg
-        }
-        if (ParamShareField.SEED in selectedFields) {
-            seed = params.seed?.toString() ?: ""
-        }
-        if (ParamShareField.SCHEDULER in selectedFields) {
-            scheduler = params.scheduler
-        }
-        if (ParamShareField.DENOISE_STRENGTH in selectedFields) {
-            if (isUltrafixParams) {
-                // Invert strength = (steps - 0.5) / total -> steps.
-                val total = params.steps
-                val maxDenoiseSteps = minOf(
-                    GenerationDefaults.ULTRAFIX_DENOISE_STEPS_MAX,
-                    total,
-                )
-                ultrafixDenoiseSteps =
-                    (params.denoiseStrength * total + 0.5f).roundToInt()
-                        .coerceIn(0, maxDenoiseSteps)
-            } else {
-                denoiseStrength = params.denoiseStrength
-            }
-        }
-        if (isUltrafixParams) {
+        if (update.needSaveUltrafixParams) {
             saveUltrafixParams()
-        }
-        if (model?.usesFixedCanvas == true && useImg2img) {
-            val newRatio = inferAspectRatioString(params.width, params.height)
-            if (newRatio != aspectRatio) {
-                aspectRatio = newRatio
-                clearImg2imgState()
-            }
         }
         saveAllFields()
     }
-
     val onStepsChange = remember {
         { value: Float ->
             steps = value
