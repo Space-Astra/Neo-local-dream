@@ -178,6 +178,7 @@ import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
 import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
 import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.modelrun.UltrafixGuidanceDialog
+import io.github.xororz.localdream.ui.screens.modelrun.buildImportedParamsUpdate
 import io.github.xororz.localdream.ui.screens.modelrun.buildPresetApplication
 import io.github.xororz.localdream.ui.screens.modelrun.buildReproduceParameterUpdate
 import io.github.xororz.localdream.ui.screens.modelrun.canStartGeneration
@@ -4096,27 +4097,14 @@ fun ModelRunScreen(
                 }
             },
             onApply = { selectedFields, clearClipboard ->
-                if (ParamShareField.PROMPT in selectedFields) {
-                    imported.prompt?.let { promptField.replaceText(it) }
-                }
-                if (ParamShareField.NEGATIVE_PROMPT in selectedFields) {
-                    imported.negativePrompt?.let { negativePromptField.replaceText(it) }
-                }
-                if (ParamShareField.STEPS in selectedFields) {
-                    imported.steps?.let { steps = it.toFloat() }
-                }
-                if (ParamShareField.CFG in selectedFields) {
-                    imported.cfg?.let { cfg = it }
-                }
-                if (ParamShareField.SEED in selectedFields) {
-                    seed = imported.seed?.toString() ?: ""
-                }
-                if (ParamShareField.SCHEDULER in selectedFields) {
-                    imported.scheduler?.let { scheduler = it }
-                }
-                if (ParamShareField.DENOISE_STRENGTH in selectedFields) {
-                    imported.denoiseStrength?.let { denoiseStrength = it }
-                }
+                val update = buildImportedParamsUpdate(imported, selectedFields)
+                update.prompt?.let { promptField.replaceText(it) }
+                update.negativePrompt?.let { negativePromptField.replaceText(it) }
+                update.steps?.let { steps = it }
+                update.cfg?.let { cfg = it }
+                update.seed?.let { seed = it }
+                update.scheduler?.let { scheduler = it }
+                update.denoiseStrength?.let { denoiseStrength = it }
                 saveAllFields()
                 if (clearClipboard) {
                     clearClipboardAction()
