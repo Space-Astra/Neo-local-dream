@@ -76,6 +76,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -88,6 +89,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
@@ -108,6 +110,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -147,12 +150,14 @@ import io.github.xororz.localdream.data.HistoryManager
 import io.github.xororz.localdream.data.ModelRepository
 import io.github.xororz.localdream.data.ModelStorage
 import io.github.xororz.localdream.data.PatchScanner
+import io.github.xororz.localdream.data.PresetRepository
 import io.github.xororz.localdream.data.RemoteRepository
 import io.github.xororz.localdream.data.Resolution
 import io.github.xororz.localdream.data.TagAutocompleteRepository
 import io.github.xororz.localdream.data.TagMatchType
 import io.github.xororz.localdream.data.TagSuggestion
 import io.github.xororz.localdream.data.UpscalerRepository
+import io.github.xororz.localdream.data.db.GenerationPresetEntity
 import io.github.xororz.localdream.navigation.popBackStackIfResumed
 import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.BackgroundGenerationService
@@ -165,6 +170,13 @@ import io.github.xororz.localdream.ui.components.ReproduceParametersDialog
 import io.github.xororz.localdream.ui.components.ShareParamsFlow
 import io.github.xororz.localdream.ui.components.SmoothLinearWavyProgressIndicator
 import io.github.xororz.localdream.ui.components.ZoomableImageOverlay
+import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
+import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
+import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
+import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
+import io.github.xororz.localdream.ui.screens.modelrun.buildPresetApplication
+import io.github.xororz.localdream.ui.screens.modelrun.estimateRemainingMillis
+import io.github.xororz.localdream.ui.screens.modelrun.formatShortDuration
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.ImportedParams
 import io.github.xororz.localdream.utils.LogCapture
@@ -377,6 +389,13 @@ fun ModelRunScreen(
     // begins). Gates tokenizer calls: "checking finished" alone also covers
     // the failure case, where firing tokenize requests is pointless.
     var backendReady by remember { mutableStateOf(false) }
+    // Prompt-page quick parameter editor (null = closed).
+    var quickEditField by remember { mutableStateOf<QuickParameterField?>(null) }
+    val presetRepository = remember { PresetRepository(context) }
+    val presets by remember { presetRepository.observePresets() }
+        .collectAsState(initial = emptyList())
+    // Wall clock sampled while generating, used to extrapolate remaining time.
+    var progressClockMillis by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) {
         if (isRemote) {
@@ -396,6 +415,16 @@ fun ModelRunScreen(
     var showParametersDialog by remember { mutableStateOf(false) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     var generationStartTime by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(isRunning) {
+        if (!isRunning) {
+            progressClockMillis = 0L
+            return@LaunchedEffect
+        }
+        while (true) {
+            progressClockMillis = System.currentTimeMillis()
+            delay(500)
+        }
+    }
     var hasInitialized by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
 
@@ -644,6 +673,23 @@ fun ModelRunScreen(
                 aspectRatio = aspectRatio,
             )
         }
+    }
+
+    fun applyPreset(preset: GenerationPresetEntity) {
+        val applied = buildPresetApplication(preset)
+        applied.prompt?.let { promptField.replaceText(it) }
+        applied.negativePrompt?.let { negativePromptField.replaceText(it) }
+        applied.steps?.let { steps = it }
+        applied.cfg?.let { cfg = it }
+        applied.seed?.let { seed = it }
+        applied.scheduler?.let { scheduler = it }
+        applied.denoiseStrength?.let { denoiseStrength = it }
+        saveAllFields()
+        Toast.makeText(
+            context,
+            context.getString(R.string.run_preset_applied, preset.name),
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     fun saveUltrafixParams() {
@@ -1932,6 +1978,42 @@ fun ModelRunScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // Non-blocking model load status: prompts, presets and history stay
+            // usable while the backend warms up; only generation is gated.
+            AnimatedVisibility(
+                visible = isCheckingBackend,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.loading_model),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(
+                                text = stringResource(R.string.loading_model_banner_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
             AnimatedVisibility(
                 visible = intermediateBitmap == null,
                 enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
@@ -2189,6 +2271,34 @@ fun ModelRunScreen(
                             },
                         )
 
+                        PromptPresetRow(
+                            presets = presets,
+                            enabled = !isRunning,
+                            onApplyPreset = { preset -> applyPreset(preset) },
+                        )
+
+                        ParameterSummaryChips(
+                            isFixedCanvas = model?.usesFixedCanvas == true,
+                            aspectRatio = aspectRatio,
+                            width = currentWidth,
+                            height = currentHeight,
+                            steps = steps.roundToInt(),
+                            cfg = cfg,
+                            batchCounts = batchCounts,
+                            denoiseStrength = denoiseStrength,
+                            useImg2img = useImg2img,
+                            seed = seed,
+                            scheduler = scheduler,
+                            enabled = !isRunning,
+                            onChipClick = { field ->
+                                if (field == QuickParameterField.SIZE) {
+                                    showAdvancedSettings = true
+                                } else {
+                                    quickEditField = field
+                                }
+                            },
+                        )
+
                         Button(
                             onClick = {
                                 focusManager.clearFocus()
@@ -2363,6 +2473,7 @@ fun ModelRunScreen(
                             },
                             enabled = serviceState !is GenerationState.Progress &&
                                 !isRunning && !isUpscaling && !isUltrafixPreparing &&
+                                backendReady && !isCheckingBackend &&
                                 (selectedImageUri == null || base64EncodeDone),
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.medium,
@@ -2439,33 +2550,76 @@ fun ModelRunScreen(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
                 ) {
+                    val startTime = generationStartTime
+                    val remainingMillis = if (startTime != null && progressClockMillis > startTime) {
+                        estimateRemainingMillis(progressClockMillis - startTime, progress)
+                    } else {
+                        null
+                    }
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = if (currentBatchIndex > 0) {
-                                "${
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (currentBatchIndex > 0) {
+                                    "${
+                                        stringResource(
+                                            R.string.generating,
+                                        )
+                                    } ($currentBatchIndex/$batchCounts)…"
+                                } else {
                                     stringResource(
                                         R.string.generating,
                                     )
-                                } ($currentBatchIndex/$batchCounts)…"
-                            } else {
-                                stringResource(
-                                    R.string.generating,
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledTonalButton(
+                                onClick = { interruptGeneration() },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Stop,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
                                 )
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                        )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.stop_generation))
+                            }
+                        }
                         SmoothLinearWavyProgressIndicator(
                             progress = progress,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Text(
-                            "${(progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "${(progress * 100).toInt()}%",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = if (remainingMillis != null) {
+                                    stringResource(
+                                        R.string.generation_eta,
+                                        formatShortDuration(remainingMillis),
+                                    )
+                                } else {
+                                    stringResource(R.string.generation_eta_calculating)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         intermediateBitmap?.let { bitmap ->
                             Spacer(modifier = Modifier.height(8.dp))
                             Card(
@@ -3467,12 +3621,26 @@ fun ModelRunScreen(
         )
     }
 
-    BlockingProgressOverlay(visible = isCheckingBackend) {
-        ContainedLoadingIndicator()
-        Text(
-            text = stringResource(R.string.loading_model),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+    quickEditField?.let { field ->
+        ParameterQuickEditSheet(
+            field = field,
+            steps = steps,
+            cfg = cfg,
+            batchCounts = batchCounts,
+            denoiseStrength = denoiseStrength,
+            seed = seed,
+            returnedSeed = returnedSeed,
+            scheduler = scheduler,
+            onStepsChange = onStepsChange,
+            onCfgChange = onCfgChange,
+            onBatchCountsChange = { value -> onBatchCountsChange(value.toFloat()) },
+            onDenoiseStrengthChange = onDenoiseStrengthChange,
+            onSeedChange = onSeedChange,
+            onSchedulerChange = { value ->
+                scheduler = value
+                saveAllFields()
+            },
+            onDismiss = { quickEditField = null },
         )
     }
 
