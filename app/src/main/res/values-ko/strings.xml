@@ -706,4 +706,6 @@
     <string name="inpaint_invert">마스크 반전</string>
     <string name="inpaint_reset_view">보기 초기화</string>    <string name="draw_color">색상</string>
     <string name="draw_clone">복제</string>
-    <string name="draw_touchpad">터치패드</string></resources>
+    <string name="draw_touchpad">터치패드</string>    <string name="upscale_compare">비교</string>
+    <string name="upscale_compare_hint">구분선을 좌우로 끌어 원본과 업스케일 결과를 비교하세요</string>
+    <string name="upscale_reset_view">확대 초기화</string></resources>

@@ -717,4 +717,6 @@
     <string name="inpaint_invert">Invert mask</string>
     <string name="inpaint_reset_view">Reset view</string>    <string name="draw_color">Color</string>
     <string name="draw_clone">Clone</string>
-    <string name="draw_touchpad">Touchpad</string></resources>
+    <string name="draw_touchpad">Touchpad</string>    <string name="upscale_compare">Compare</string>
+    <string name="upscale_compare_hint">Drag the divider to compare the original and the upscaled result</string>
+    <string name="upscale_reset_view">Reset zoom</string></resources>

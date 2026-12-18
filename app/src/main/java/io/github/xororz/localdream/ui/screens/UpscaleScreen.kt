@@ -1,6 +1,7 @@
 package io.github.xororz.localdream.ui.screens
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
@@ -37,7 +39,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.navigation.NavController
@@ -54,16 +55,13 @@ import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.BackgroundGenerationService
 import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
-import io.github.xororz.localdream.ui.components.SmoothCircularWavyProgressIndicator
+import io.github.xororz.localdream.ui.screens.upscale.CurtainCompareView
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.UPSCALER_NATIVE_SCALE
 import io.github.xororz.localdream.utils.performUpscale
 import io.github.xororz.localdream.utils.saveImage
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
-import java.io.InterruptedIOException
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,12 +79,10 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
     var upscaledImageUri by remember { mutableStateOf<Uri?>(null) }
     var upscaledBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isUpscaling by remember { mutableStateOf(false) }
-    var backendProcess by remember { mutableStateOf<Process?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var backendLogs by remember { mutableStateOf<List<String>>(emptyList()) }
-    var currentLog by remember { mutableStateOf("") }
-    var tileProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    val tileRegex = remember { Regex("""Processed tile (\d+)/(\d+)""") }
+    // Curtain comparison of original vs upscaled result (when a result exists).
+    var compareMode by remember { mutableStateOf(true) }
+    var compareSplit by remember { mutableFloatStateOf(0.5f) }
 
     var sharedScale by remember { mutableFloatStateOf(1f) }
     var sharedOffsetX by remember { mutableFloatStateOf(0f) }
@@ -122,9 +118,7 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
     val msgErrorDownloadFailed = stringResource(R.string.error_download_failed)
     val msgUpscaleFailed = stringResource(R.string.upscale_failed)
     val msgDownloadModelFirst = stringResource(R.string.download_model_first)
-    val msgExecutableNotFound = stringResource(R.string.executable_not_found)
-    val msgFailedToStartBackend = stringResource(R.string.failed_to_start_backend)
-    val msgUnknownError = stringResource(R.string.unknown_error)
+    val msgBackendFailed = stringResource(R.string.backend_failed)
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -168,146 +162,38 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
         }
     }
 
-    fun startUpscalerBackend() {
-        if (backendProcess?.isAlive == true) {
-            Log.d("UpscaleScreen", "Backend already running")
-            return
+    // Local upscaler runs through the shared BackendService in its
+    // --upscaler_mode (same lifecycle/reconcile path as host mode), so this
+    // screen never spawns its own process.
+    fun requestUpscalerStart() {
+        val intent = Intent(context, BackendService::class.java).apply {
+            putExtra("modelId", modelId)
+            putExtra("backendType", BackendService.BACKEND_TYPE_UPSCALER)
+            putExtra("width", 512)
+            putExtra("height", 512)
         }
-
-        scope.launch(Dispatchers.IO) {
-            try {
-                val runtimeDir = prepareRuntimeDir(context)
-                val nativeDir = context.applicationInfo.nativeLibraryDir
-                val executableFile = File(nativeDir, "libstable_diffusion_core.so")
-
-                if (!executableFile.exists()) {
-                    withContext(Dispatchers.Main) {
-                        errorMessage = msgExecutableNotFound.format(executableFile.absolutePath)
-                    }
-                    return@launch
-                }
-
-                val listenOnAll = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                    .getBoolean("listen_on_all_addresses", false)
-                var command = listOf(
-                    executableFile.absolutePath,
-                    "--upscaler_mode",
-                    "--lib_dir",
-                    runtimeDir.absolutePath,
-                    "--port",
-                    "8081",
-                )
-                if (listenOnAll) {
-                    command = command + "--listen_all"
-                }
-
-                val env = mutableMapOf<String, String>()
-                val systemLibPaths = mutableListOf(
-                    runtimeDir.absolutePath,
-                    "/system/lib64",
-                    "/vendor/lib64",
-                    "/vendor/lib64/egl",
-                )
-
-                try {
-                    val maliSymlink = File("/system/vendor/lib64/egl/libGLES_mali.so")
-                    if (maliSymlink.exists()) {
-                        val realPath = maliSymlink.canonicalPath
-                        val soc = realPath.split("/").getOrNull(realPath.split("/").size - 2)
-                        if (soc != null) {
-                            val socPaths = listOf(
-                                "/vendor/lib64/$soc",
-                                "/vendor/lib64/egl/$soc",
-                            )
-                            socPaths.forEach { path ->
-                                if (!systemLibPaths.contains(path)) {
-                                    systemLibPaths.add(path)
-                                }
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w("UpscaleScreen", "Failed to resolve Mali paths: ${e.message}")
-                }
-
-                env["LD_LIBRARY_PATH"] = systemLibPaths.joinToString(":")
-                env["DSP_LIBRARY_PATH"] = runtimeDir.absolutePath
-
-                Log.d("UpscaleScreen", "COMMAND: ${command.joinToString(" ")}")
-                Log.d("UpscaleScreen", "LD_LIBRARY_PATH=${env["LD_LIBRARY_PATH"]}")
-
-                val processBuilder = ProcessBuilder(command).apply {
-                    directory(File(nativeDir))
-                    redirectErrorStream(true)
-                    environment().putAll(env)
-                }
-
-                val proc = processBuilder.start()
-                backendProcess = proc
-
-                Thread {
-                    try {
-                        proc.inputStream.bufferedReader().use { reader ->
-                            var line: String?
-                            while (reader.readLine().also { line = it } != null) {
-                                val logLine = line!!
-                                Log.i("UpscaleBackend", "Backend: $logLine")
-                                scope.launch(Dispatchers.Main) {
-                                    backendLogs = (backendLogs + logLine).takeLast(50)
-                                    if (isUpscaling && logLine.startsWith("Process")) {
-                                        currentLog = logLine
-                                        tileRegex.find(logLine)?.let { match ->
-                                            val current = match.groupValues[1].toIntOrNull()
-                                            val total = match.groupValues[2].toIntOrNull()
-                                            if (current != null && total != null && total > 0) {
-                                                tileProgress = current to total
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        val exitCode = proc.waitFor()
-                        Log.i("UpscaleBackend", "Backend process exited with code: $exitCode")
-                    } catch (e: InterruptedIOException) {
-                        // Expected when stopUpscalerBackend() destroys the process.
-                        Log.i("UpscaleBackend", "Monitor stopped: ${e.message}")
-                    } catch (e: Exception) {
-                        Log.e("UpscaleBackend", "Monitor error", e)
-                    }
-                }.apply {
-                    isDaemon = true
-                    start()
-                }
-            } catch (e: Exception) {
-                Log.e("UpscaleScreen", "Failed to start backend", e)
-                withContext(Dispatchers.Main) {
-                    errorMessage = msgFailedToStartBackend.format(e.message ?: msgUnknownError)
-                }
-            }
-        }
+        context.startForegroundService(intent)
     }
 
-    fun stopUpscalerBackend() {
-        val proc = backendProcess ?: return
-        backendProcess = null
-        // Called from onDispose on the main thread; waitFor must not block it.
-        Thread {
-            try {
-                proc.destroy()
-                if (!proc.waitFor(5, TimeUnit.SECONDS)) {
-                    proc.destroyForcibly()
-                }
-                Log.i("UpscaleScreen", "Backend stopped")
-            } catch (e: Exception) {
-                Log.e("UpscaleScreen", "Failed to stop backend", e)
-            }
-        }.apply {
-            isDaemon = true
-            start()
-        }
+    fun requestUpscalerStop() {
+        val intent = Intent(context, BackendService::class.java)
+            .setAction(BackendService.ACTION_STOP)
+        context.startForegroundService(intent)
     }
 
+    // Waits until BackendService serves this screen's upscaler process and
+    // /health answers (bounded by checkBackendHealth's 60s window).
+    suspend fun awaitLocalUpscalerReady(): Boolean {
+        var healthy = false
+        checkBackendHealth(
+            backendState = BackendService.backendState,
+            servingModelId = BackendService.servingModelId,
+            expectedModelId = modelId,
+            onHealthy = { healthy = true },
+            onUnhealthy = {},
+        )
+        return healthy
+    }
     LaunchedEffect(Unit) {
         launch(Dispatchers.IO) {
             try {
@@ -340,7 +226,7 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
                 }
             }
         } else {
-            startUpscalerBackend()
+            requestUpscalerStart()
         }
     }
 
@@ -349,7 +235,7 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
             if (isRemote) {
                 remoteRepository.stopHostBackendAsync(RemoteProtocol.UPSCALER_MODEL_ID)
             } else {
-                stopUpscalerBackend()
+                requestUpscalerStop()
             }
         }
     }
@@ -537,22 +423,42 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
                         shape = MaterialTheme.shapes.large,
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            ZoomableImage(
-                                imageUri = upscaledImageUri,
-                                contentDescription = stringResource(R.string.upscaled_image),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(8.dp),
-                                scale = sharedScale,
-                                offsetX = sharedOffsetX,
-                                offsetY = sharedOffsetY,
-                                onTransform = { newScale, newOffsetX, newOffsetY ->
-                                    sharedScale = newScale
-                                    sharedOffsetX = newOffsetX
-                                    sharedOffsetY = newOffsetY
-                                },
-                                useOriginalSize = true,
-                            )
+                            if (compareMode && selectedImageUri != null) {
+                                CurtainCompareView(
+                                    originalUri = selectedImageUri,
+                                    upscaledUri = upscaledImageUri,
+                                    split = compareSplit,
+                                    scale = sharedScale,
+                                    offsetX = sharedOffsetX,
+                                    offsetY = sharedOffsetY,
+                                    onSplitChange = { compareSplit = it },
+                                    onTransform = { newScale, newOffsetX, newOffsetY ->
+                                        sharedScale = newScale
+                                        sharedOffsetX = newOffsetX
+                                        sharedOffsetY = newOffsetY
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(8.dp),
+                                )
+                            } else {
+                                ZoomableImage(
+                                    imageUri = upscaledImageUri,
+                                    contentDescription = stringResource(R.string.upscaled_image),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(8.dp),
+                                    scale = sharedScale,
+                                    offsetX = sharedOffsetX,
+                                    offsetY = sharedOffsetY,
+                                    onTransform = { newScale, newOffsetX, newOffsetY ->
+                                        sharedScale = newScale
+                                        sharedOffsetX = newOffsetX
+                                        sharedOffsetY = newOffsetY
+                                    },
+                                    useOriginalSize = true,
+                                )
+                            }
 
                             FilledTonalIconButton(
                                 onClick = {
@@ -602,6 +508,42 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
                         }
                     }
                 }
+                if (upscaledImageUri != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            8.dp,
+                            Alignment.CenterHorizontally,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = compareMode,
+                            onClick = { compareMode = !compareMode },
+                            enabled = selectedImageUri != null,
+                            label = { Text(stringResource(R.string.upscale_compare)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Compare,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                )
+                            },
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                sharedScale = 1f
+                                sharedOffsetX = 0f
+                                sharedOffsetY = 0f
+                            },
+                            enabled = sharedScale != 1f || sharedOffsetX != 0f ||
+                                sharedOffsetY != 0f,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
+                            Text(stringResource(R.string.upscale_reset_view))
+                        }
+                    }
+                }
                 if (upscaledImageUri == null) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
@@ -646,33 +588,12 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
         }
 
         BlockingProgressOverlay(visible = isUpscaling) {
-            val progress = tileProgress
-            if (progress != null) {
-                val (current, total) = progress
-                val fraction = current.toFloat() / total
-                SmoothCircularWavyProgressIndicator(
-                    progress = fraction,
-                    modifier = Modifier.size(72.dp),
-                )
-                Text(
-                    text = "${(fraction * 100).toInt()}%  $current/$total",
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            } else {
-                ContainedLoadingIndicator()
-                if (currentLog.isNotEmpty()) {
-                    Text(
-                        text = currentLog,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
+            ContainedLoadingIndicator()
+            Text(
+                text = stringResource(R.string.upscaling_image),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 
@@ -768,11 +689,15 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
 
                     val targetScale = tempSelectedScale
                     selectedBitmap?.let { bitmap ->
-                        tileProgress = null
-                        currentLog = ""
                         isUpscaling = true
                         scope.launch {
                             try {
+                                if (!isRemote) {
+                                    val ready = awaitLocalUpscalerReady()
+                                    if (!ready) {
+                                        throw IllegalStateException(msgBackendFailed)
+                                    }
+                                }
                                 val resultBitmap = performUpscale(
                                     context = context,
                                     bitmap = bitmap,
@@ -786,6 +711,7 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
                                     },
                                 )
                                 upscaledBitmap = resultBitmap
+                                compareSplit = 0.5f
 
                                 resultBitmap.let { bmp ->
                                     withContext(Dispatchers.IO) {
@@ -839,52 +765,6 @@ fun UpscaleScreen(navController: NavController, modifier: Modifier = Modifier) {
             },
         )
     }
-}
-
-sealed class BackendState {
-    object Idle : BackendState()
-    object Starting : BackendState()
-    object Running : BackendState()
-    data class Error(val message: String) : BackendState()
-}
-
-fun prepareRuntimeDir(context: Context): File {
-    val runtimeDir = BackendService.prepareRuntimeDirRoot(context.filesDir)
-
-    try {
-        val qnnlibsAssets = context.assets.list("qnnlibs")
-        qnnlibsAssets?.forEach { fileName ->
-            val targetLib = File(runtimeDir, fileName)
-
-            val needsCopy = !targetLib.exists() ||
-                run {
-                    val assetInputStream = context.assets.open("qnnlibs/$fileName")
-                    val assetSize = assetInputStream.use { it.available().toLong() }
-                    targetLib.length() != assetSize
-                }
-
-            if (needsCopy) {
-                val assetInputStream = context.assets.open("qnnlibs/$fileName")
-                assetInputStream.use { input ->
-                    targetLib.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-                Log.d("UpscaleScreen", "Copied $fileName from assets to runtime directory")
-            }
-
-            targetLib.setReadable(true, true)
-            targetLib.setExecutable(true, true)
-        }
-    } catch (e: IOException) {
-        Log.e("UpscaleScreen", "Failed to prepare QNN libraries from assets", e)
-        throw RuntimeException("Failed to prepare QNN libraries from assets", e)
-    }
-
-    runtimeDir.setReadable(true, true)
-    runtimeDir.setExecutable(true, true)
-
-    return runtimeDir
 }
 
 // Longest-side cap for previewing high-res images. 4096 is the universal max GPU texture

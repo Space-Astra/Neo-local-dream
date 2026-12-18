@@ -706,4 +706,6 @@
     <string name="inpaint_invert">マスクを反転</string>
     <string name="inpaint_reset_view">表示をリセット</string>    <string name="draw_color">カラー</string>
     <string name="draw_clone">クローン</string>
-    <string name="draw_touchpad">タッチパッド</string></resources>
+    <string name="draw_touchpad">タッチパッド</string>    <string name="upscale_compare">比較</string>
+    <string name="upscale_compare_hint">分割線を左右にドラッグして元画像と超解像結果を比較</string>
+    <string name="upscale_reset_view">ズームをリセット</string></resources>
