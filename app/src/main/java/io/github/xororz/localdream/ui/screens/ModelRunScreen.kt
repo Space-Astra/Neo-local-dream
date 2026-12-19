@@ -83,7 +83,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -94,7 +93,6 @@ import androidx.navigation.NavController
 import androidx.paging.compose.collectAsLazyPagingItems
 import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
-import io.github.xororz.localdream.data.GenerationDefaults
 import io.github.xororz.localdream.data.GenerationPreferences
 import io.github.xororz.localdream.data.HistoryFilter
 import io.github.xororz.localdream.data.HistoryItem
@@ -115,27 +113,18 @@ import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.BackgroundGenerationService
 import io.github.xororz.localdream.service.BackgroundGenerationService.GenerationState
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
-import io.github.xororz.localdream.ui.components.ReproduceParametersDialog
-import io.github.xororz.localdream.ui.screens.modelrun.BatchDeleteConfirmDialog
-import io.github.xororz.localdream.ui.screens.modelrun.BatchSaveConfirmDialog
 import io.github.xororz.localdream.ui.screens.modelrun.EditReferenceSelection
 import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationErrorBanner
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterState
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressCard
-import io.github.xororz.localdream.ui.screens.modelrun.HistoryDeleteConfirmDialog
-import io.github.xororz.localdream.ui.screens.modelrun.HistoryDetailOverlay
-import io.github.xororz.localdream.ui.screens.modelrun.HistoryParametersDialog
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStore
-import io.github.xororz.localdream.ui.screens.modelrun.ImportSharedParamsDialogHost
 import io.github.xororz.localdream.ui.screens.modelrun.ModelLoadingBanner
-import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
 import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
 import io.github.xororz.localdream.ui.screens.modelrun.PromptReferenceStrip
-import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
 import io.github.xororz.localdream.ui.screens.modelrun.RunCleanupImageEditStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultOverlays
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultStateHolder
@@ -146,7 +135,9 @@ import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationInterruptDia
 import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunPromptHostsCropEditor
 import io.github.xororz.localdream.ui.screens.modelrun.RunPromptHostsMaskDrawingEditors
-import io.github.xororz.localdream.ui.screens.modelrun.ShareParamsDialogHost
+import io.github.xororz.localdream.ui.screens.modelrun.RunScreenDialogsStateHolder
+import io.github.xororz.localdream.ui.screens.modelrun.RunScreenHistoryDialogsHost
+import io.github.xororz.localdream.ui.screens.modelrun.RunScreenParameterDialogsHost
 import io.github.xororz.localdream.ui.screens.modelrun.ShareParamsStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.modelrun.addRunCleanupEditReferences
@@ -195,7 +186,6 @@ fun ModelRunScreen(
     val serviceState by BackgroundGenerationService.generationState.collectAsState()
     val backendState by BackendService.backendState.collectAsState()
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val generationPreferences = remember { GenerationPreferences(context) }
     val coroutineScope = rememberCoroutineScope()
@@ -214,13 +204,9 @@ fun ModelRunScreen(
     val msgBackendFailed = stringResource(R.string.backend_failed)
     val msgImportNoParams = stringResource(R.string.import_no_params)
     val msgImageSaved = stringResource(R.string.image_saved)
-    val msgDeleted = stringResource(R.string.deleted)
-    val msgDeleteFailedMessage = stringResource(R.string.delete_failed_message)
     val msgImportApplied = stringResource(R.string.import_applied)
     val msgUpscaleFailed = stringResource(R.string.upscale_failed)
     val msgUltrafixFailed = stringResource(R.string.ultrafix_failed)
-    val msgSavedCountWithFailed = stringResource(R.string.saved_count_with_failed)
-    val msgDeletedCountWithFailed = stringResource(R.string.deleted_count_with_failed)
     val msgUnknownError = stringResource(R.string.unknown_error)
     val msgSaveFailed = stringResource(R.string.save_failed_detail)
     val msgImg2imgFailed = stringResource(R.string.img2img_failed_detail)
@@ -276,9 +262,6 @@ fun ModelRunScreen(
         onDispose { view.keepScreenOn = false }
     }
 
-    var showResetConfirmDialog by remember { mutableStateOf(false) }
-    var showOpenCLWarningDialog by remember { mutableStateOf(false) }
-
     // Result/output state and result-action dialogs live in the holder; the
     // snapshot below is read-only Compose state for the screen body.
     val resultFlow = remember(modelId) {
@@ -308,10 +291,12 @@ fun ModelRunScreen(
     val hasInitialized = generationState.hasInitialized
     val showInterruptDialog = generationState.isInterruptDialogVisible
 
+    // Dialog/panel visibility and history-filter state live in the holder.
+    val screenDialogs = remember(modelId) { RunScreenDialogsStateHolder(modelId) }
+    val dialogsState = screenDialogs.state
+    val historyFilter = dialogsState.historyFilter
+
     // History state
-    var historyFilter by remember(modelId) {
-        mutableStateOf(HistoryFilter(modelIds = setOf(modelId)))
-    }
     val pagedHistory = remember(historyFilter) { historyManager.pager(historyFilter) }
         .collectAsLazyPagingItems()
     val historyTotalCount by remember(historyFilter) { historyManager.observeCount(historyFilter) }
@@ -326,10 +311,6 @@ fun ModelRunScreen(
         .collectAsState(initial = emptyList())
     val knownSizes by remember { historyManager.observeKnownSizes() }
         .collectAsState(initial = emptyList())
-    var showHistoryFilterSheet by remember { mutableStateOf(false) }
-    var showReproduceParamsDialog by remember { mutableStateOf(false) }
-    var pendingReproduceParams by remember { mutableStateOf<GenerationParameters?>(null) }
-
     // Share/import preference flows feed the state holder created below.
     val shareUseBase64 by remember { generationPreferences.observeShareUseBase64() }
         .collectAsState(initial = true)
@@ -337,7 +318,6 @@ fun ModelRunScreen(
         generationPreferences.observeShareClearClipboardOnImport()
     }.collectAsState(initial = true)
 
-    var showCustomAspectRatioDialog by remember { mutableStateOf(false) }
     // Prompt image-edit slice: crop, inpaint mask, drawing overlay, native-edit
     // references and their editor flags live in the holder; `editState` is the
     // read-only Compose snapshot and every write goes through editFlow.
@@ -348,8 +328,6 @@ fun ModelRunScreen(
     }
     val editState = editFlow.state
 
-    // Prompt-page quick parameter editor (null = closed).
-    var quickEditField by remember { mutableStateOf<QuickParameterField?>(null) }
     val presetRepository = remember { PresetRepository(context) }
     val presets by remember { presetRepository.observePresets() }
         .collectAsState(initial = emptyList())
@@ -366,11 +344,6 @@ fun ModelRunScreen(
             focusManager.clearFocus()
         }
     }
-
-    var availableResolutions by remember { mutableStateOf<List<Resolution>>(emptyList()) }
-    var showResolutionChangeDialog by remember { mutableStateOf(false) }
-    var pendingResolution by remember { mutableStateOf<Resolution?>(null) }
-    var showAdvancedSettings by remember { mutableStateOf(false) }
 
     val preferences = remember {
         context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -549,8 +522,6 @@ fun ModelRunScreen(
             clearClipboardOnImport = shareClearClipboardOnImport,
         )
     }
-    val shareState = shareParamsHolder.state
-
     LaunchedEffect(promptField.isFocused, negativePromptField.isFocused) {
         if (!promptField.isFocused && !negativePromptField.isFocused) return@LaunchedEffect
         val names = withContext(Dispatchers.IO) {
@@ -632,23 +603,11 @@ fun ModelRunScreen(
         }
     }
 
-    val onStepsChange: (Float) -> Unit = parameterState::onStepsChange
-    val onCfgChange: (Float) -> Unit = parameterState::onCfgChange
-    val onSizeChange: (Float) -> Unit = parameterState::onSizeChange
-    // DiT models take the requested size directly, so width and height are two
-    // plain controls; aspectRatio is kept in step for the img2img crop and for
-    // whatever reads it back from history.
-    val onDitWidthChange: (Float) -> Unit = parameterState::onDitWidthChange
-    val onDitHeightChange: (Float) -> Unit = parameterState::onDitHeightChange
-    val onDenoiseStrengthChange: (Float) -> Unit = parameterState::onDenoiseStrengthChange
-    val onSeedChange: (String) -> Unit = parameterState::onSeedChange
     promptField.onTextCommitted = { saveAllFields() }
     negativePromptField.onTextCommitted = { saveAllFields() }
 
     PromptTokenCountEffect(promptField, backendReady = backendReady, backendHost = backendHost)
     PromptTokenCountEffect(negativePromptField, backendReady = backendReady, backendHost = backendHost)
-
-    val onBatchCountsChange: (Float) -> Unit = parameterState::onBatchCountsChange
 
     fun processSelectedImage(uri: Uri) {
         editFlow.beginCrop(uri)
@@ -883,7 +842,7 @@ fun ModelRunScreen(
 
             val allResolutions =
                 (listOf(baseResolution) + patchResolutions).distinctBy { "${it.width}x${it.height}" }
-            availableResolutions = allResolutions
+            screenDialogs.onAvailableResolutionsLoaded(allResolutions)
         }
     }
 
@@ -1030,7 +989,7 @@ fun ModelRunScreen(
         hasInitialized = hasInitialized,
         supportsReferenceEditing = supportsReferenceEditing,
         runOnCpu = model?.runOnCpu ?: false,
-        showAdvancedSettings = showAdvancedSettings,
+        showAdvancedSettings = dialogsState.showAdvancedSettings,
         remoteClient = remoteClient,
         model = model,
         backendFailedMessage = msgBackendFailed,
@@ -1053,91 +1012,6 @@ fun ModelRunScreen(
         },
         onDismiss = generationFlow::dismissInterruptDialog,
     )
-    if (showOpenCLWarningDialog) {
-        ModelRunConfirmDialog(
-            title = stringResource(R.string.gpu_runtime_warning_title),
-            text = stringResource(R.string.opencl_warning),
-            onConfirm = {
-                showOpenCLWarningDialog = false
-                parameterState.onUseOpenClChange(true)
-            },
-            onDismiss = { showOpenCLWarningDialog = false },
-        )
-    }
-
-    if (showCustomAspectRatioDialog) {
-        CustomAspectRatioDialog(
-            onConfirm = { newRatio ->
-                if (parameterState.applyAspectRatio(newRatio)) {
-                    clearImg2imgState()
-                }
-                showCustomAspectRatioDialog = false
-            },
-            onDismiss = { showCustomAspectRatioDialog = false },
-        )
-    }
-
-    if (showResolutionChangeDialog && pendingResolution != null) {
-        ModelRunConfirmDialog(
-            title = stringResource(R.string.switch_resolution),
-            text = stringResource(R.string.switch_resolution_hint),
-            onConfirm = {
-                pendingResolution?.let { resolution ->
-                    // Check aspect ratio change
-                    val oldRatio =
-                        if (currentHeight > 0) currentWidth.toFloat() / currentHeight.toFloat() else 1f
-                    val newRatio =
-                        if (resolution.height >
-                            0
-                        ) {
-                            resolution.width.toFloat() / resolution.height.toFloat()
-                        } else {
-                            1f
-                        }
-
-                    if (kotlin.math.abs(oldRatio - newRatio) > 0.01f) {
-                        clearImg2imgState()
-                    }
-
-                    parameterState.applyResolution(
-                        resolution.width,
-                        resolution.height,
-                    )
-                    generationCoordinator.restartBackendForResolution(
-                        resolution = resolution,
-                        model = model,
-                        remoteClient = remoteClient,
-                        remoteSelectFailedMessage = msgRemoteSelectFailed,
-                    )
-                }
-                showResolutionChangeDialog = false
-                pendingResolution = null
-                showAdvancedSettings = false
-            },
-            onDismiss = {
-                showResolutionChangeDialog = false
-                pendingResolution = null
-            },
-        )
-    }
-
-    if (showResetConfirmDialog) {
-        ModelRunConfirmDialog(
-            title = stringResource(R.string.reset),
-            text = stringResource(R.string.reset_hint),
-            destructiveConfirm = true,
-            onConfirm = {
-                parameterState.applyResetDefaults(
-                    defaults = model?.defaults ?: GenerationDefaults.GLOBAL,
-                    usesFixedCanvas = model?.usesFixedCanvas == true,
-                    runOnCpu = model?.runOnCpu == true,
-                    isDit = model?.isDit == true,
-                )
-                showResetConfirmDialog = false
-            },
-            onDismiss = { showResetConfirmDialog = false },
-        )
-    }
 
     // === Page Composable Functions ===
     @Composable
@@ -1247,7 +1121,7 @@ fun ModelRunScreen(
                                     }
                                 }
                                 TextButton(
-                                    onClick = { showAdvancedSettings = true },
+                                    onClick = screenDialogs::openAdvancedSettings,
                                     contentPadding = PaddingValues(
                                         horizontal = 8.dp,
                                         vertical = 8.dp,
@@ -1264,93 +1138,6 @@ fun ModelRunScreen(
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
-                            }
-                            if (showAdvancedSettings) {
-                                AdvancedSettingsDialog(
-                                    isSdxl = model?.usesFixedCanvas == true,
-                                    isDit = model?.isDit == true,
-                                    onDitWidthChange = onDitWidthChange,
-                                    onDitHeightChange = onDitHeightChange,
-                                    runOnCpu = model?.runOnCpu ?: false,
-                                    useImg2img = useImg2img,
-                                    isRunning = isRunning,
-                                    aspectRatio = aspectRatio,
-                                    availableResolutions = availableResolutions,
-                                    currentWidth = currentWidth,
-                                    currentHeight = currentHeight,
-                                    scheduler = scheduler,
-                                    steps = steps,
-                                    cfg = cfg,
-                                    useOpenCL = useOpenCL,
-                                    batchCounts = batchCounts,
-                                    denoiseStrength = denoiseStrength,
-                                    seed = seed,
-                                    returnedSeed = returnedSeed,
-                                    onAspectRatioSelected = { ratio ->
-                                        if (!isRunning && parameterState.applyAspectRatio(ratio)) {
-                                            clearImg2imgState()
-                                        }
-                                    },
-                                    onCustomAspectRatioClick = {
-                                        if (!isRunning) {
-                                            showCustomAspectRatioDialog = true
-                                        }
-                                    },
-                                    onResolutionSelected = { resolution ->
-                                        if (!isRunning &&
-                                            (
-                                                resolution.width != currentWidth ||
-                                                    resolution.height != currentHeight
-                                                )
-                                        ) {
-                                            pendingResolution = resolution
-                                            showResolutionChangeDialog = true
-                                        }
-                                    },
-                                    onSchedulerChange = parameterState::onSchedulerChange,
-                                    onStepsChange = onStepsChange,
-                                    onCfgChange = onCfgChange,
-                                    onSizeChange = onSizeChange,
-                                    onCpuSelected = { parameterState.onUseOpenClChange(false) },
-                                    onGpuSelected = { showOpenCLWarningDialog = true },
-                                    onBatchCountsChange = onBatchCountsChange,
-                                    onDenoiseStrengthChange = onDenoiseStrengthChange,
-                                    onSeedChange = onSeedChange,
-                                    onUseLastSeed = { parameterState.onUseLastSeed(returnedSeed) },
-                                    onImportFromClipboard = {
-                                        if (!shareParamsHolder.importFromClipboard()) {
-                                            Toast.makeText(
-                                                context,
-                                                msgImportNoParams,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        }
-                                    },
-                                    onShare = {
-                                        shareParamsHolder.openLiveShare(
-                                            modelId = modelId,
-                                            mode = resolveLiveShareMode(
-                                                supportsReferenceEditing = supportsReferenceEditing,
-                                                hasBaseImage = editState.hasSelectedImage,
-                                                hasEditReferences = editState.hasEditReferences,
-                                                isInpaintMode = editState.isInpaintMode,
-                                            ),
-                                            steps = steps.toInt(),
-                                            cfg = cfg,
-                                            seedText = seed,
-                                            prompt = promptField.text,
-                                            negativePrompt = negativePromptField.text,
-                                            width = currentWidth,
-                                            height = currentHeight,
-                                            runOnCpu = model?.runOnCpu ?: false,
-                                            denoiseStrength = denoiseStrength,
-                                            useOpenCL = useOpenCL,
-                                            scheduler = scheduler,
-                                        )
-                                    },
-                                    onReset = { showResetConfirmDialog = true },
-                                    onDismiss = { showAdvancedSettings = false },
-                                )
                             }
                         }
 
@@ -1401,13 +1188,7 @@ fun ModelRunScreen(
                             seed = seed,
                             scheduler = scheduler,
                             enabled = !isRunning,
-                            onChipClick = { field ->
-                                if (field == QuickParameterField.SIZE) {
-                                    showAdvancedSettings = true
-                                } else {
-                                    quickEditField = field
-                                }
-                            },
+                            onChipClick = screenDialogs::onParameterChipClick,
                         )
 
                         Button(
@@ -1744,8 +1525,8 @@ fun ModelRunScreen(
                             isSelectionMode = historyState.isSelectionMode,
                             selectedIds = historyState.selectedIds,
                             isBatchSaving = historyState.isBatchSaving,
-                            onFilterChange = { historyFilter = it },
-                            onShowFilterSheet = { showHistoryFilterSheet = true },
+                            onFilterChange = screenDialogs::updateHistoryFilter,
+                            onShowFilterSheet = screenDialogs::openHistoryFilter,
                             onItemClick = historySession::onHistoryItemClick,
                             onItemLongClick = historySession::onHistoryItemLongClick,
                             onExitSelection = historySession::exitSelection,
@@ -1856,9 +1637,8 @@ fun ModelRunScreen(
         },
         onReproduce = {
             resultFlow.state.generationParams?.let {
-                pendingReproduceParams = it
+                screenDialogs.requestReproduce(it)
                 resultFlow.dismissParametersDialog()
-                showReproduceParamsDialog = true
             }
         },
         onDismissParameters = resultFlow::dismissParametersDialog,
@@ -1911,6 +1691,60 @@ fun ModelRunScreen(
         onDismissConfirm = resultFlow::dismissUltrafixConfirmDialog,
     )
 
+    RunScreenParameterDialogsHost(
+        dialogs = dialogsState,
+        holder = screenDialogs,
+        parameterState = parameterState,
+        shareParamsHolder = shareParamsHolder,
+        isSdxl = model?.usesFixedCanvas == true,
+        isDit = model?.isDit == true,
+        runOnCpu = model?.runOnCpu == true,
+        useImg2img = useImg2img,
+        isRunning = isRunning,
+        returnedSeed = returnedSeed,
+        modelDefaults = model?.defaults,
+        onClearImg2imgState = { clearImg2imgState() },
+        onRestartBackendForResolution = { resolution ->
+            generationCoordinator.restartBackendForResolution(
+                resolution = resolution,
+                model = model,
+                remoteClient = remoteClient,
+                remoteSelectFailedMessage = msgRemoteSelectFailed,
+            )
+        },
+        onImportFromClipboard = {
+            if (!shareParamsHolder.importFromClipboard()) {
+                Toast.makeText(
+                    context,
+                    msgImportNoParams,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+        onShare = {
+            shareParamsHolder.openLiveShare(
+                modelId = modelId,
+                mode = resolveLiveShareMode(
+                    supportsReferenceEditing = supportsReferenceEditing,
+                    hasBaseImage = editState.hasSelectedImage,
+                    hasEditReferences = editState.hasEditReferences,
+                    isInpaintMode = editState.isInpaintMode,
+                ),
+                steps = steps.toInt(),
+                cfg = cfg,
+                seedText = seed,
+                prompt = promptField.text,
+                negativePrompt = negativePromptField.text,
+                width = currentWidth,
+                height = currentHeight,
+                runOnCpu = model?.runOnCpu ?: false,
+                denoiseStrength = denoiseStrength,
+                useOpenCL = useOpenCL,
+                scheduler = scheduler,
+            )
+        },
+    )
+
     // Upscaler dialog
     if (resultState.showUpscalerDialog) {
         UpscalerPickerFlow(
@@ -1946,26 +1780,6 @@ fun ModelRunScreen(
         )
     }
 
-    quickEditField?.let { field ->
-        ParameterQuickEditSheet(
-            field = field,
-            steps = steps,
-            cfg = cfg,
-            batchCounts = batchCounts,
-            denoiseStrength = denoiseStrength,
-            seed = seed,
-            returnedSeed = returnedSeed,
-            scheduler = scheduler,
-            onStepsChange = onStepsChange,
-            onCfgChange = onCfgChange,
-            onBatchCountsChange = { value -> onBatchCountsChange(value.toFloat()) },
-            onDenoiseStrengthChange = onDenoiseStrengthChange,
-            onSeedChange = onSeedChange,
-            onSchedulerChange = parameterState::onSchedulerChange,
-            onDismiss = { quickEditField = null },
-        )
-    }
-
     BlockingProgressOverlay(visible = resultState.isUpscaling) {
         ContainedLoadingIndicator()
         Text(
@@ -1984,230 +1798,37 @@ fun ModelRunScreen(
         )
     }
 
-    if (showHistoryFilterSheet) {
-        HistoryFilterSheet(
-            initialFilter = historyFilter,
-            knownModelIds = knownModelIds,
-            knownSchedulers = knownSchedulers,
-            knownSizes = knownSizes,
-            onApply = {
-                historyFilter = it
-                showHistoryFilterSheet = false
-            },
-            onDismiss = { showHistoryFilterSheet = false },
-        )
-    }
-
-    fun loadHistoryDetailIntoResultAndRun(
-        item: HistoryItem,
-        fallbackBitmap: Bitmap?,
-        onLoaded: () -> Unit,
-    ) {
-        scope.launch {
-            val fullBmp = withContext(Dispatchers.IO) {
-                BitmapFactory.decodeFile(item.imageFile.absolutePath)
-            } ?: fallbackBitmap
-            if (fullBmp != null) {
-                resultFlow.onHistoryResultShown(
-                    bitmap = fullBmp,
-                    params = item.params,
-                    modelId = item.modelId,
-                    historyId = item.id,
-                )
-                historySession.dismissDetail()
-                onLoaded()
+    RunScreenHistoryDialogsHost(
+        dialogs = dialogsState,
+        holder = screenDialogs,
+        historyState = historyState,
+        historySession = historySession,
+        resultFlow = resultFlow,
+        knownModelIds = knownModelIds,
+        knownSchedulers = knownSchedulers,
+        knownSizes = knownSizes,
+        detailIdle = !isRunning && resultState.resultActionsIdle,
+        modelRunOnCpu = model?.runOnCpu,
+        isRemote = isRemote,
+        remoteHasUpscalers = remoteRepository.upscalerPaths.isNotEmpty(),
+        useImg2img = useImg2img,
+        modelIsSdxl = model?.isSdxl == true,
+        cfg = cfg,
+        canvasWidth = currentWidth,
+        canvasHeight = currentHeight,
+        onSendBitmapToImg2img = { bitmap -> sendBitmapToImg2img(bitmap) },
+        onShareParams = { params, paramsModelId ->
+            shareParamsHolder.openShare(params, paramsModelId)
+        },
+        onApplyReproducedParams = { params, selectedFields ->
+            applyReproducedParams(params, selectedFields)
+        },
+        onScrollToPrompt = {
+            coroutineScope.launch {
+                pagerState.animateScrollToPage(0)
             }
-        }
-    }
-
-    // History detail overlay. The click path loads the full-resolution image
-    // into the result-page state before launching upscale/ultrafix so preview
-    // downsampling never lowers output quality.
-    historyState.visibleDetailItem?.let { item ->
-        HistoryDetailOverlay(
-            item = item,
-            detailIdle = !isRunning && resultState.resultActionsIdle,
-            modelRunOnCpu = model?.runOnCpu,
-            isRemote = isRemote,
-            remoteHasUpscalers = remoteRepository.upscalerPaths.isNotEmpty(),
-            useImg2img = useImg2img,
-            modelIsSdxl = model?.isSdxl == true,
-            cfg = cfg,
-            canvasWidth = currentWidth,
-            canvasHeight = currentHeight,
-            onDismiss = historySession::dismissDetail,
-            onViewParameters = historySession::showDetailParameters,
-            onToggleFavorite = { historySession.toggleDetailFavorite() },
-            onUpscale = { fallbackBitmap ->
-                loadHistoryDetailIntoResultAndRun(item, fallbackBitmap) {
-                    resultFlow.openUpscalerDialog()
-                }
-            },
-            onUltrafix = { fallbackBitmap ->
-                loadHistoryDetailIntoResultAndRun(item, fallbackBitmap) {
-                    resultFlow.openUltrafixConfirmDialog()
-                }
-            },
-            onSaveToGallery = {
-                scope.launch {
-                    saveImageFromFile(
-                        context = context,
-                        sourceFile = item.imageFile,
-                        onSuccess = {
-                            Toast.makeText(
-                                context,
-                                msgImageSaved,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        },
-                        onError = { errorMsg ->
-                            Toast.makeText(
-                                context,
-                                errorMsg,
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        },
-                    )
-                }
-            },
-            onDelete = historySession::requestDeleteDetail,
-        )
-    }
-
-    // History parameters dialog
-    val detailItem = historyState.detailItem
-    if (historyState.isDetailParametersVisible && detailItem != null) {
-        val params = detailItem.params
-        HistoryParametersDialog(
-            item = detailItem,
-            showImg2imgButton = useImg2img,
-            onShare = {
-                shareParamsHolder.openShare(params, detailItem.modelId)
-            },
-            onSendToImg2img = {
-                scope.launch {
-                    val bmp = withContext(Dispatchers.IO) {
-                        BitmapFactory.decodeFile(detailItem.imageFile.absolutePath)
-                    }
-                    if (bmp != null) {
-                        sendBitmapToImg2img(bmp)
-                        historySession.dismissDetail()
-                    } else {
-                        Toast.makeText(
-                            context,
-                            msgImageLoadFailed,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }
-            },
-            onReproduce = {
-                pendingReproduceParams = params
-                historySession.dismissDetailParameters()
-                showReproduceParamsDialog = true
-            },
-            onDismiss = historySession::dismissDetailParameters,
-        )
-    }
-
-    // Reproduce parameters dialog
-    if (showReproduceParamsDialog && pendingReproduceParams != null) {
-        val params = pendingReproduceParams!!
-        ReproduceParametersDialog(
-            params = params,
-            onApply = { selectedFields ->
-                applyReproducedParams(params, selectedFields)
-
-                showReproduceParamsDialog = false
-                pendingReproduceParams = null
-                historySession.dismissDetail()
-                scope.launch {
-                    pagerState.animateScrollToPage(0)
-                }
-            },
-            onDismiss = {
-                showReproduceParamsDialog = false
-                pendingReproduceParams = null
-                historySession.dismissDetail()
-            },
-        )
-    }
-
-    // Delete confirmation dialog
-    if (historyState.isDetailDeleteConfirmVisible && historyState.detailItem != null) {
-        HistoryDeleteConfirmDialog(
-            onConfirm = {
-                historySession.confirmDetailDelete { success ->
-                    Toast.makeText(
-                        context,
-                        if (success) msgDeleted else msgDeleteFailedMessage,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            },
-            onDismiss = historySession::dismissDeleteDetailConfirm,
-        )
-    }
-
-    // Batch save confirmation dialog
-    if (historyState.isBatchSaveConfirmVisible && historyState.selectedIds.isNotEmpty()) {
-        BatchSaveConfirmDialog(
-            selectedCount = historyState.selectedIds.size,
-            onConfirm = {
-                historySession.confirmBatchSave { outcome ->
-                    val message = if (outcome.failed == 0) {
-                        resources.getQuantityString(
-                            R.plurals.saved_count,
-                            outcome.saved,
-                            outcome.saved,
-                        )
-                    } else {
-                        msgSavedCountWithFailed.format(outcome.saved, outcome.failed)
-                    }
-                    Toast.makeText(
-                        context,
-                        message,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            },
-            onDismiss = historySession::dismissBatchSaveConfirm,
-        )
-    }
-
-    // Batch save progress dialog (modal — blocks other interactions)
-    if (historyState.isBatchSaving) {
-        BatchSaveProgressDialog(
-            current = historyState.batchSaveCurrent,
-            total = historyState.batchSaveTotal,
-        )
-    }
-
-    // Batch delete confirmation dialog
-    if (historyState.isBatchDeleteConfirmVisible && historyState.selectedIds.isNotEmpty()) {
-        BatchDeleteConfirmDialog(
-            selectedCount = historyState.selectedIds.size,
-            onConfirm = {
-                historySession.confirmBatchDelete { outcome ->
-                    val message = if (outcome.failedCount == 0) {
-                        resources.getQuantityString(
-                            R.plurals.deleted_count,
-                            outcome.successCount,
-                            outcome.successCount,
-                        )
-                    } else {
-                        msgDeletedCountWithFailed.format(outcome.successCount, outcome.failedCount)
-                    }
-                    Toast.makeText(
-                        context,
-                        message,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            },
-            onDismiss = historySession::dismissBatchDeleteConfirm,
-        )
-    }
+        },
+    )
 
     // Detect shared params on the clipboard once the model is ready. Remote
     // mode has no local backend, so readiness is the health check finishing.
@@ -2220,30 +1841,6 @@ fun ModelRunScreen(
             localBackendRunning = backendState is BackendService.BackendState.Running,
         )
     }
-
-    // Share parameters dialog
-    ShareParamsDialogHost(
-        state = shareState,
-        onUseBase64Changed = shareParamsHolder::onUseBase64Changed,
-        onCopied = shareParamsHolder::onShareCopied,
-        onDismiss = shareParamsHolder::dismissShare,
-    )
-
-    // Import shared parameters dialog
-    ImportSharedParamsDialogHost(
-        state = shareState,
-        onClearClipboardChanged = shareParamsHolder::onClearClipboardOnImportChanged,
-        onApply = { selectedFields, clearClipboard ->
-            shareParamsHolder.applyPendingImport(selectedFields, clearClipboard) {
-                Toast.makeText(
-                    context,
-                    msgImportApplied,
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        },
-        onDismiss = shareParamsHolder::dismissPendingImport,
-    )
 }
 
 @Composable
