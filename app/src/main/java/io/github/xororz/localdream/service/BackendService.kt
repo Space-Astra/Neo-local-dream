@@ -8,11 +8,21 @@ import androidx.core.app.NotificationCompat
 import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.data.DitEngine
-import io.github.xororz.localdream.data.DitResolution
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelStorage
+import io.github.xororz.localdream.service.backend.BackendConfig
+import io.github.xororz.localdream.service.backend.BackendConfigRules
+import io.github.xororz.localdream.service.backend.BackendPlanLogLevel
+import io.github.xororz.localdream.service.backend.BackendProcessMonitor
+import io.github.xororz.localdream.service.backend.BackendReconcilePlan
+import io.github.xororz.localdream.service.backend.BackendReconcileRules
+import io.github.xororz.localdream.service.backend.BackendRuntimeAssetPreparer
+import io.github.xororz.localdream.service.backend.BackendRuntimePreparer
+import io.github.xororz.localdream.service.backend.BackendStartPlan
+import io.github.xororz.localdream.service.backend.BackendStartPlanner
+import io.github.xororz.localdream.service.backend.BackendStartRequest
+import io.github.xororz.localdream.service.backend.MaliPathResolver
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -61,8 +71,6 @@ class BackendService : Service() {
         private const val TAG = "BackendService"
         private const val EXECUTABLE_NAME = "libstable_diffusion_core.so"
         const val RUNTIME_DIR = "runtime_libs"
-        private const val RUNTIME_VERSION = "qnn_2_51_0_260929"
-        private const val RUNTIME_VERSION_FILE = ".runtime_version"
         private const val NOTIFICATION_ID = 2
         private const val CHANNEL_ID = "backend_service_channel"
 
@@ -90,27 +98,16 @@ class BackendService : Service() {
         const val BACKEND_TYPE_UPSCALER = "upscaler"
 
         // --type values served by the downloadable DiT engine.
-        fun isDitBackend(backendType: String): Boolean = backendType == "zimage" ||
-            backendType == "klein" || backendType == "qwen21" || backendType == "krea2turbo"
+        fun isDitBackend(backendType: String): Boolean = BackendConfigRules.isDitBackend(backendType)
 
-        // One reused dir, stamped with the SDK it holds. Per-file copying only
-        // refreshes libs whose size changed, so an SDK bump would otherwise
-        // leave same-size stale libs and libs the new SDK dropped behind;
-        // wiping on a stamp mismatch keeps the dir exactly one version's worth.
-        fun prepareRuntimeDirRoot(filesDir: File): File {
-            val runtimeDir = File(filesDir, RUNTIME_DIR)
-            val stamp = File(runtimeDir, RUNTIME_VERSION_FILE)
-            if (runtimeDir.exists() &&
-                runCatching { stamp.readText() }.getOrNull() != RUNTIME_VERSION
-            ) {
-                Log.i(TAG, "Runtime dir holds another SDK version, wiping")
-                runtimeDir.deleteRecursively()
-            }
-            if (!runtimeDir.exists()) runtimeDir.mkdirs()
-            runCatching { stamp.writeText(RUNTIME_VERSION) }
-                .onFailure { Log.w(TAG, "Write runtime version stamp failed", it) }
-            return runtimeDir
-        }
+        // Kept as a companion entry point for callers; implementation lives in
+        // BackendRuntimePreparer so the stamping rule is JVM-testable.
+        fun prepareRuntimeDirRoot(filesDir: File): File = BackendRuntimePreparer.prepareRootDir(
+            filesDir = filesDir,
+            runtimeDirName = RUNTIME_DIR,
+            onInfo = { Log.i(TAG, it) },
+            onWarn = { message, error -> Log.w(TAG, message, error) },
+        )
 
         private object StateHolder {
             val _backendState = MutableStateFlow<BackendState>(BackendState.Idle)
@@ -153,20 +150,6 @@ class BackendService : Service() {
         // in the stop grace window) instead of mistaking it for its own.
         data class Error(val message: String, val modelId: String? = null) : BackendState()
     }
-
-    // What a backend process is (or should be) running for. Equality drives
-    // reconcile()'s "already serving this exact config" decision. listenOnAll
-    // is part of the config on purpose: entering/exiting host mode changes the
-    // required bind address, and reusing a live process across that boundary
-    // would either leave the port unreachable for the controller or leave it
-    // exposed after host mode ends.
-    private data class BackendConfig(
-        val modelId: String,
-        val backendType: String,
-        val width: Int,
-        val height: Int,
-        val listenOnAll: Boolean,
-    )
 
     override fun onCreate() {
         super.onCreate()
@@ -218,14 +201,6 @@ class BackendService : Service() {
         val backendType = intent.getStringExtra("backendType") ?: return null
         val requestedWidth = intent.getIntExtra("width", 512)
         val requestedHeight = intent.getIntExtra("height", 512)
-        val width = if (isDitBackend(backendType)) DitResolution.snap(requestedWidth) else requestedWidth
-        val height = if (isDitBackend(backendType)) DitResolution.snap(requestedHeight) else requestedHeight
-        if (width != requestedWidth || height != requestedHeight) {
-            Log.w(
-                TAG,
-                "unsupported DiT resolution ${requestedWidth}x$requestedHeight; using ${width}x$height",
-            )
-        }
         // Host mode is read from RemoteHostService's in-process state, not a
         // persisted flag: a crash can never leave a stale "expose the port"
         // bit behind, and a config-equality check below forces a restart when
@@ -233,7 +208,21 @@ class BackendService : Service() {
         val listenOnAll = getSharedPreferences("app_prefs", MODE_PRIVATE)
             .getBoolean("listen_on_all_addresses", false) ||
             RemoteHostService.isRunning.value
-        return BackendConfig(modelId, backendType, width, height, listenOnAll)
+        val config = BackendConfigRules.create(
+            modelId = modelId,
+            backendType = backendType,
+            requestedWidth = requestedWidth,
+            requestedHeight = requestedHeight,
+            listenOnAll = listenOnAll,
+        )
+        if (config.width != requestedWidth || config.height != requestedHeight) {
+            Log.w(
+                TAG,
+                "unsupported DiT resolution ${requestedWidth}x$requestedHeight; " +
+                    "using ${config.width}x${config.height}",
+            )
+        }
+        return config
     }
 
     // Declares the desired backend and converges to it. Cancels any pending
@@ -262,7 +251,7 @@ class BackendService : Service() {
             // raced in just as the grace fired: stopSelfResult() refuses to stop
             // when a newer start exists, leaving the (re)started service alive
             // with its foreground notification intact.
-            if (desired == null) {
+            if (BackendReconcileRules.shouldStopBackendAfterGrace(desired)) {
                 stopBackend()
                 // While host mode is active the service must survive with its
                 // foreground status: remote /select commands arrive over the
@@ -270,7 +259,11 @@ class BackendService : Service() {
                 // promoting a freshly started service to the foreground from
                 // that state. Keeping this one alive makes those commands
                 // plain startService() deliveries to a live FGS.
-                if (!RemoteHostService.isRunning.value && stopSelfResult(startId)) {
+                val shouldStopService = BackendReconcileRules.shouldFinishServiceAfterGrace(
+                    hostModeRunning = RemoteHostService.isRunning.value,
+                    stopSelf = { stopSelfResult(startId) },
+                )
+                if (shouldStopService) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                 }
             }
@@ -281,34 +274,42 @@ class BackendService : Service() {
     // backend thread, so reading current state and any start/stop are atomic
     // with respect to other commands.
     private fun reconcile(forceRestart: Boolean) {
-        val want = desired ?: return
-        // prepareRuntimeDir runs earlier on this same thread and publishes its
-        // own error on failure; if it didn't finish ready, leave that state.
-        if (!runtimeDirReady) {
-            return
-        }
-        val alreadyServing = process?.isAlive == true && serving == want
-        if (alreadyServing && !forceRestart) {
-            Log.i(TAG, "backend already serving ${want.modelId} ${want.width}x${want.height}")
-            updateServing(want)
-            updateState(BackendState.Running)
-            return
-        }
-        stopBackend()
-        // Published under the move lock: a move either sees this backend as
-        // busy and stays put, or is already running and turns the start away.
-        if (ModelStorage.unlessMoving { updateState(BackendState.Starting) } == null) {
-            updateState(BackendState.Error(getString(R.string.model_storage_moving_blocked), want.modelId))
-            return
-        }
-        if (startBackend(want)) {
-            serving = want
-            updateServing(want)
-            updateState(BackendState.Running)
-        } else {
-            serving = null
-            updateServing(null)
-            updateState(BackendState.Error("Backend start failed", want.modelId))
+        val plan = BackendReconcileRules.plan(
+            desired = desired,
+            runtimeDirReady = runtimeDirReady,
+            processAlive = process?.isAlive == true,
+            serving = serving,
+            forceRestart = forceRestart,
+        )
+        when (plan) {
+            BackendReconcilePlan.NoDesired, BackendReconcilePlan.WaitForRuntime -> return
+
+            is BackendReconcilePlan.AlreadyServing -> {
+                val config = plan.config
+                Log.i(TAG, "backend already serving ${config.modelId} ${config.width}x${config.height}")
+                updateServing(config)
+                updateState(BackendState.Running)
+            }
+
+            is BackendReconcilePlan.Start -> {
+                val config = plan.config
+                stopBackend()
+                // Published under the move lock: a move either sees this backend as
+                // busy and stays put, or is already running and turns the start away.
+                if (ModelStorage.unlessMoving { updateState(BackendState.Starting) } == null) {
+                    updateState(BackendState.Error(getString(R.string.model_storage_moving_blocked), config.modelId))
+                    return
+                }
+                if (startBackend(config)) {
+                    serving = config
+                    updateServing(config)
+                    updateState(BackendState.Running)
+                } else {
+                    serving = null
+                    updateServing(null)
+                    updateState(BackendState.Error("Backend start failed", config.modelId))
+                }
+            }
         }
     }
 
@@ -369,93 +370,23 @@ class BackendService : Service() {
             .build()
     }
 
+    private val runtimeAssets: BackendRuntimeAssetPreparer by lazy {
+        BackendRuntimeAssetPreparer(
+            listAssets = { path -> assets.list(path)?.toList() },
+            openAsset = { path -> assets.open(path) },
+            packageUpdateTime = { packageManager.getPackageInfo(packageName, 0).lastUpdateTime },
+            ditSupportedDevice = DitEngine.isSupportedDevice(),
+            filterFlavor = BuildConfig.FLAVOR == "filter",
+            onDebug = { Log.d(TAG, it) },
+            onInfo = { Log.i(TAG, it) },
+            onError = { message, error -> Log.e(TAG, message, error) },
+        )
+    }
+
     private fun prepareRuntimeDir() {
         try {
             runtimeDir = prepareRuntimeDirRoot(filesDir)
-
-            try {
-                val qnnlibsAssets = assets.list("qnnlibs")
-                qnnlibsAssets?.forEach { fileName ->
-                    val targetLib = File(runtimeDir, fileName)
-
-                    val needsCopy = !targetLib.exists() ||
-                        run {
-                            val assetInputStream = assets.open("qnnlibs/$fileName")
-                            val assetSize = assetInputStream.use { it.available().toLong() }
-                            targetLib.length() != assetSize
-                        }
-
-                    if (needsCopy) {
-                        val assetInputStream = assets.open("qnnlibs/$fileName")
-                        assetInputStream.use { input ->
-                            targetLib.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-                        Log.d(TAG, "Copied $fileName from assets to runtime directory")
-                    }
-
-                    targetLib.setReadable(true, true)
-                    targetLib.setExecutable(true, true)
-                }
-                Log.i(TAG, "QNN libraries prepared in runtime directory")
-
-                // The DiT engine's Hexagon skels share this directory: it is
-                // already on the DSP search path, and they are only useful on
-                // the devices whose HTP version the engine covers.
-                if (DitEngine.isSupportedDevice()) {
-                    // Skel rebuilds often keep the exact (page-aligned) size,
-                    // so also refresh any copy older than the installed APK.
-                    val apkUpdateTime =
-                        packageManager.getPackageInfo(packageName, 0).lastUpdateTime
-                    assets.list("ditlibs")?.forEach { fileName ->
-                        val target = File(runtimeDir, fileName)
-                        val assetSize =
-                            assets.open("ditlibs/$fileName").use { it.available().toLong() }
-                        if (!target.exists() || target.length() != assetSize ||
-                            target.lastModified() < apkUpdateTime
-                        ) {
-                            assets.open("ditlibs/$fileName").use { input ->
-                                target.outputStream().use { output -> input.copyTo(output) }
-                            }
-                            Log.d(TAG, "Copied $fileName from assets to runtime directory")
-                        }
-                        target.setReadable(true, true)
-                        target.setExecutable(true, true)
-                    }
-                }
-            } catch (e: IOException) {
-                Log.e(TAG, "Failed to prepare QNN libraries from assets", e)
-                throw RuntimeException("Failed to prepare QNN libraries from assets", e)
-            }
-
-            if (BuildConfig.FLAVOR == "filter") {
-                try {
-                    val safetyCheckerTarget = File(filesDir, "safety_checker.mnn")
-                    val assetSize = assets.open("safety_checker.mnn")
-                        .use { it.available().toLong() }
-
-                    if (!safetyCheckerTarget.exists() ||
-                        safetyCheckerTarget.length() != assetSize
-                    ) {
-                        assets.open("safety_checker.mnn").use { input ->
-                            safetyCheckerTarget.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-                        Log.i(
-                            TAG,
-                            "Safety checker model copied to: ${safetyCheckerTarget.absolutePath}",
-                        )
-                    }
-
-                    safetyCheckerTarget.setReadable(true, true)
-                } catch (e: IOException) {
-                    Log.e(TAG, "copy safety_checker.mnn failed", e)
-                    throw RuntimeException("Failed to copy safety checker model", e)
-                }
-            }
-
+            runtimeAssets.populate(runtimeDir, filesDir)
             runtimeDir.setReadable(true, true)
             runtimeDir.setExecutable(true, true)
             runtimeDirReady = true
@@ -483,7 +414,6 @@ class BackendService : Service() {
         try {
             val nativeDir = applicationInfo.nativeLibraryDir
             val modelsDir = File(Model.getModelsDir(this), modelId)
-
             val executableFile = File(nativeDir, EXECUTABLE_NAME)
 
             if (!executableFile.exists()) {
@@ -492,183 +422,54 @@ class BackendService : Service() {
             }
 
             val preferences = this.getSharedPreferences("app_prefs", MODE_PRIVATE)
-            val useImg2img = preferences.getBoolean("use_img2img", true)
-            // Part of the config (captured at command time in parseConfig) so
-            // reconcile() restarts the process when the bind address
-            // requirement changes instead of reusing a mismatched one.
-            val listenOnAll = config.listenOnAll
-
-            val command = if (backendType == BACKEND_TYPE_UPSCALER) {
-                // Same invocation as the standalone upscale screen's private
-                // process; run through this service so host mode gets the
-                // usual reconcile/stop-grace lifecycle and --listen_all.
-                mutableListOf(
-                    executableFile.absolutePath,
-                    "--upscaler_mode",
-                    "--lib_dir",
-                    runtimeDir.absolutePath,
-                    "--port",
-                    "8081",
-                )
-            } else {
-                mutableListOf(
-                    executableFile.absolutePath,
-                    "--type",
-                    backendType,
-                    "--model_dir",
-                    modelsDir.absolutePath,
-                    "--port",
-                    "8081",
-                )
-            }
             // DiT types load libdit_engine.so and its FastRPC skel from the
             // native library directory they ship in, not the QNN runtime dir.
             val ditEngineDir = if (isDitBackend(backendType)) DitEngine.dir(this) else null
-            if (ditEngineDir != null) {
-                if (!DitEngine.isInstalled(this)) {
-                    Log.e(TAG, "DiT engine missing at $ditEngineDir")
-                    updateState(BackendState.Error(getString(R.string.dit_engine_missing)))
-                    return false
-                }
-                command += listOf("--lib_dir", ditEngineDir.absolutePath)
-                if (DitEngine.usesConvRotWeights() && File(modelsDir, DitEngine.CONVROT_DIT).isFile) {
-                    command += "--dit_convrot"
-                }
-                // The DiT engine lives in nativeLibraryDir, while the shared
-                // /upscale endpoint needs the extracted QNN runtime. Keep the
-                // two paths explicit so generation and upscaling can coexist
-                // in the same backend process.
-                command += listOf("--qnn_lib_dir", runtimeDir.absolutePath)
-            } else if (backendType != "sd15cpu" && backendType != "sdxlmnn" &&
-                backendType != BACKEND_TYPE_UPSCALER
-            ) {
-                command += listOf("--lib_dir", runtimeDir.absolutePath)
-            }
-            if (!useImg2img && backendType != BACKEND_TYPE_UPSCALER) {
-                command += "--no_img2img"
-            }
-            if (backendType == "sd15npu" && (width != 512 || height != 512)) {
-                val patchFile = if (width == height) {
-                    val squarePatch = File(modelsDir, "$width.patch")
-                    if (squarePatch.exists()) {
-                        squarePatch
-                    } else {
-                        File(modelsDir, "${width}x$height.patch")
-                    }
-                } else {
-                    File(modelsDir, "${width}x$height.patch")
-                }
-
-                if (patchFile.exists()) {
-                    command += listOf("--patch", patchFile.absolutePath)
-                    Log.i(TAG, "Using patch file: ${patchFile.name}")
-                } else {
-                    Log.w(
-                        TAG,
-                        "Patch file not found: ${patchFile.absolutePath}, falling back to 512×512",
-                    )
-                }
-            }
-            if (File(modelsDir, "V_PRED").exists()) {
-                command += "--use_v_pred"
-            }
-            // The upscaler-mode process takes no safety-checker flag (same as
-            // the standalone upscale screen's own invocation).
-            if (BuildConfig.FLAVOR == "filter" && backendType != BACKEND_TYPE_UPSCALER) {
-                command += listOf(
-                    "--safety_checker",
-                    File(filesDir, "safety_checker.mnn").absolutePath,
-                )
-            }
-            // SDXL and Anima are the large NPU formats that benefit from
-            // per-stage load/release. They share the same backend --lowram flag
-            // but keep separate UI toggles so each can opt in independently.
-            if ((backendType == "sdxl" || backendType == "sdxlmnn") && preferences.getBoolean("sdxl_lowram", true)) {
-                command += "--lowram"
-            }
-            if (backendType == "anima" && preferences.getBoolean("anima_lowram", true)) {
-                command += "--lowram"
-                // Aggressive variant: never hold both DiT halves resident at
-                // once, so 12GB devices can run Anima low-RAM. Slower per step.
-                if (preferences.getBoolean("anima_seq_dit", false)) {
-                    command += "--anima_seq_dit"
-                }
-            }
-            if (listenOnAll) {
-                command += "--listen_all"
-            }
-            val env = mutableMapOf<String, String>()
-
-            val systemLibPaths = mutableListOf(
-                runtimeDir.absolutePath,
-                "/system/lib64",
-                "/vendor/lib64",
-                "/vendor/lib64/egl",
+            val ditEngineInstalled = ditEngineDir == null || DitEngine.isInstalled(this)
+            val request = BackendStartRequest(
+                executablePath = executableFile.absolutePath,
+                runtimeDir = runtimeDir,
+                modelsDir = modelsDir,
+                filesDir = filesDir,
+                backendType = backendType,
+                width = width,
+                height = height,
+                // Part of the config (captured at command time in parseConfig) so
+                // reconcile() restarts the process when the bind address
+                // requirement changes instead of reusing a mismatched one.
+                listenOnAll = config.listenOnAll,
+                useImg2img = preferences.getBoolean("use_img2img", true),
+                filterFlavor = BuildConfig.FLAVOR == "filter",
+                ditEngineDir = ditEngineDir,
+                ditEngineInstalled = ditEngineInstalled,
+                useConvRotWeights = ditEngineDir != null &&
+                    ditEngineInstalled &&
+                    DitEngine.usesConvRotWeights(),
+                // SDXL and Anima keep separate UI toggles so each can opt in independently.
+                sdxlLowRam = preferences.getBoolean("sdxl_lowram", true),
+                animaLowRam = preferences.getBoolean("anima_lowram", true),
+                animaSeqDit = preferences.getBoolean("anima_seq_dit", false),
+                mali = MaliPathResolver.resolve(),
             )
-            try {
-                val maliSymlink = File("/system/vendor/lib64/egl/libGLES_mali.so")
-                if (maliSymlink.exists()) {
-                    val realPath = maliSymlink.canonicalPath
-                    val soc = realPath.split("/").getOrNull(realPath.split("/").size - 2)
-
-                    if (soc != null) {
-                        val socPaths = listOf(
-                            "/vendor/lib64/$soc",
-                            "/vendor/lib64/egl/$soc",
-                        )
-
-                        socPaths.forEach { path ->
-                            if (!systemLibPaths.contains(path)) {
-                                systemLibPaths.add(path)
-                                Log.d("LibPath", "Added SoC path: $path")
-                            }
-                        }
-                    }
+            return when (val plan = BackendStartPlanner.plan(request)) {
+                is BackendStartPlan.DitEngineMissing -> {
+                    Log.e(TAG, "DiT engine missing at ${plan.ditEngineDir.absolutePath}")
+                    updateState(BackendState.Error(getString(R.string.dit_engine_missing)))
+                    false
                 }
-            } catch (e: Exception) {
-                Log.w("LibPath", "Failed to resolve Mali paths: ${e.message}")
+
+                is BackendStartPlan.Launch -> {
+                    logLaunchPlan(plan)
+                    val proc = ProcessBuilder(plan.command)
+                        .directory(File(nativeDir))
+                        .redirectErrorStream(true)
+                        .apply { environment().putAll(plan.environment) }
+                        .start()
+                    process = proc
+                    startMonitorThread(proc)
+                    true
+                }
             }
-            val systemLibPathsStr = systemLibPaths.joinToString(":")
-            env["LD_LIBRARY_PATH"] = systemLibPathsStr
-            env["DSP_LIBRARY_PATH"] = runtimeDir.absolutePath
-            if (ditEngineDir != null) {
-                // ggml-hexagon asks FastRPC for its skel by bare name, so both
-                // the runtime directory holding the skels and the platform
-                // defaults have to be on the DSP search path; dropping the
-                // defaults would leave the skel unable to resolve the libraries
-                // it links against.
-                val dspPath = listOf(
-                    runtimeDir.absolutePath,
-                    "/vendor/lib/rfsa/adsp",
-                    "/vendor/dsp/cdsp",
-                    "/dsp",
-                ).joinToString(";")
-                env["ADSP_LIBRARY_PATH"] = dspPath
-                env["DSP_LIBRARY_PATH"] = dspPath
-                // The engine detects the HTP version over FastRPC itself, so
-                // GGML_HEXAGON_ARCH stays unset: pinning it here would have to
-                // be revisited for every new part, and an override that
-                // disagrees with the hardware loads the wrong skel.
-                Log.i(TAG, "DiT engine: ADSP_LIBRARY_PATH=$dspPath")
-            }
-
-            Log.d(TAG, "COMMAND: ${command.joinToString(" ")}")
-            Log.d(TAG, "DIR: $runtimeDir")
-            Log.d(TAG, "LD_LIBRARY_PATH=${env["LD_LIBRARY_PATH"]}")
-            Log.d(TAG, "DSP_LIBRARY_PATH=${env["DSP_LIBRARY_PATH"]}")
-
-            val processBuilder = ProcessBuilder(command).apply {
-                directory(File(nativeDir))
-                redirectErrorStream(true)
-                environment().putAll(env)
-            }
-
-            val proc = processBuilder.start()
-            process = proc
-
-            startMonitorThread(proc)
-
-            return true
         } catch (e: Exception) {
             Log.e(TAG, "backend start failed", e)
             updateState(BackendState.Error("backend start failed: ${e.message}", config.modelId))
@@ -676,46 +477,31 @@ class BackendService : Service() {
         }
     }
 
-    private fun startMonitorThread(proc: Process) {
-        Thread {
-            val exitCode = try {
-                proc.inputStream.bufferedReader().use { reader ->
-                    var line: String?
-                    while (reader.readLine().also { line = it } != null) {
-                        Log.i(TAG, "Backend: $line")
-                    }
-                }
-                proc.waitFor()
-            } catch (e: Exception) {
-                Log.e(TAG, "monitor error", e)
-                if (isLiveCrash(proc)) {
-                    updateState(BackendState.Error("monitor error: ${e.message}", servingModelId.value))
-                }
-                return@Thread
+    private fun logLaunchPlan(plan: BackendStartPlan.Launch) {
+        plan.logs.forEach { log ->
+            when (log.level) {
+                BackendPlanLogLevel.DEBUG -> Log.d(log.tag, log.message)
+                BackendPlanLogLevel.INFO -> Log.i(log.tag, log.message)
+                BackendPlanLogLevel.WARN -> Log.w(log.tag, log.message)
             }
-            Log.i(TAG, "Backend process exited with code: $exitCode")
-            // Only surface as an error when this is still the active process and
-            // we didn't intentionally stop it; a torn-down or superseded process
-            // exiting is expected and must not poison the shared backendState.
-            if (isLiveCrash(proc)) {
-                updateState(
-                    BackendState.Error(
-                        "Backend process exited with code: $exitCode",
-                        servingModelId.value,
-                    ),
-                )
-            } else {
-                Log.i(TAG, "backend exit ($exitCode) was intentional/stale, not reporting")
-            }
-        }.apply {
-            isDaemon = true
-            start()
         }
+        Log.d(TAG, "COMMAND: ${plan.command.joinToString(" ")}")
+        Log.d(TAG, "DIR: $runtimeDir")
+        Log.d(TAG, "LD_LIBRARY_PATH=${plan.environment["LD_LIBRARY_PATH"]}")
+        Log.d(TAG, "DSP_LIBRARY_PATH=${plan.environment["DSP_LIBRARY_PATH"]}")
     }
 
-    // True when proc is still the tracked process and no intentional stop is in
-    // progress, i.e. its exit really is an unexpected crash worth reporting.
-    private fun isLiveCrash(proc: Process): Boolean = !stopping && process === proc
+    private fun startMonitorThread(proc: Process) {
+        BackendProcessMonitor(
+            proc = proc,
+            isStopping = { stopping },
+            isCurrentProcess = { process === proc },
+            servingModelId = { servingModelId.value },
+            onStateError = { message, modelId -> updateState(BackendState.Error(message, modelId)) },
+            logInfo = { Log.i(TAG, it) },
+            logError = { message, error -> Log.e(TAG, message, error) },
+        ).start()
+    }
 
     override fun onDestroy() {
         super.onDestroy()
