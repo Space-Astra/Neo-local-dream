@@ -2,50 +2,22 @@ package io.github.xororz.localdream.ui.screens
 
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import io.github.xororz.localdream.R
 import io.github.xororz.localdream.data.DitEngine
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelRepository
 import io.github.xororz.localdream.data.ModelStorage
-import io.github.xororz.localdream.data.assets.AssetInventoryRepository
 import io.github.xororz.localdream.data.storage.SharedBlobRecord
 import io.github.xororz.localdream.data.storage.SharedComponentStore
+import io.github.xororz.localdream.ui.screens.customdit.CustomDitDialogContent
+import io.github.xororz.localdream.ui.screens.customdit.CustomDitDialogFrame
+import io.github.xororz.localdream.ui.screens.customdit.CustomDitDialogStateHolder
+import io.github.xororz.localdream.ui.screens.customdit.CustomDitModelRules
+import io.github.xororz.localdream.ui.screens.customdit.CustomDitSlotBinding
+import io.github.xororz.localdream.ui.screens.customdit.DownloadModelConfirmDialogContent
+import io.github.xororz.localdream.ui.screens.customdit.rememberCustomDitLocalUriPicker
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -88,91 +60,14 @@ internal fun DownloadModelConfirmDialog(
     onConfirm: (variantKey: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val variants = remember(model) { model.availableVariants.values.toList() }
-    var chosenVariantKey by remember(model.id) { mutableStateOf(model.selectedVariantKey) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (isAnotherDownloadActive) R.string.download_enqueue_title else R.string.download_model,
-                ),
-            )
-        },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    stringResource(
-                        if (isAnotherDownloadActive) {
-                            R.string.download_enqueue_hint
-                        } else {
-                            R.string.download_model_hint
-                        },
-                        model.name,
-                    ),
-                )
-
-                if (variants.size > 1) {
-                    HorizontalDivider()
-                    Text(
-                        text = stringResource(R.string.download_variant_picker_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    variants.forEach { variant ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(
-                                selected = chosenVariantKey == variant.key,
-                                onClick = { chosenVariantKey = variant.key },
-                            )
-                            Column(modifier = Modifier.padding(start = 4.dp)) {
-                                Text(
-                                    text = variant.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                val sizeText = variant.approximateSize ?: model.approximateSize
-                                Text(
-                                    text = sizeText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val overrideKey = if (variants.size > 1) chosenVariantKey else null
-                    onConfirm(overrideKey)
-                },
-            ) {
-                Text(
-                    stringResource(
-                        if (isAnotherDownloadActive) R.string.download_enqueue_action else R.string.confirm,
-                    ),
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
-        },
+    DownloadModelConfirmDialogContent(
+        model = model,
+        isAnotherDownloadActive = isAnotherDownloadActive,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CustomDitModelDialog(
     context: Context,
@@ -180,224 +75,81 @@ internal fun CustomDitModelDialog(
     onDismiss: () -> Unit,
     onAssemble: (CustomDitAssemblyRequest) -> Unit,
 ) {
-    var modelName by remember { mutableStateOf("") }
-    var ditKind by remember { mutableStateOf("zimage") }
-    var ditSlot by remember { mutableStateOf<DitSlotSource?>(null) }
-    var llmSlot by remember { mutableStateOf<DitSlotSource?>(null) }
-    var visionSlot by remember { mutableStateOf<DitSlotSource?>(null) }
-    var vaeSlot by remember { mutableStateOf<DitSlotSource?>(null) }
-    var tokenizerSlot by remember { mutableStateOf<DitSlotSource?>(null) }
-    var sharedBlobs by remember { mutableStateOf<List<SharedBlobRecord>>(emptyList()) }
+    val state = remember { CustomDitDialogStateHolder() }
 
     LaunchedEffect(Unit) {
-        sharedBlobs = withContext(Dispatchers.IO) {
+        val blobs = withContext(Dispatchers.IO) {
             SharedComponentStore.getInstance(context).listAvailableBlobs()
         }
+        state.updateSharedBlobs(blobs)
     }
 
-    val needsVision = CustomDitAssemblyHelper.requiresVisionProjector(ditKind)
-    val derivedId = modelName.replace(" ", "")
-    val isReserved = derivedId.isNotEmpty() &&
-        ModelRepository.isReservedModelId(derivedId, ModelStorage.ignoresCase(context))
-    val isDuplicate = derivedId.isNotEmpty() && derivedId in existingIds
-    val nameError = when {
-        isReserved -> stringResource(R.string.custom_model_id_reserved)
-        isDuplicate -> stringResource(R.string.rename_name_exists)
-        else -> null
-    }
-
-    val ditPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) ditSlot = DitSlotSource.LocalUri(uri, queryUriDisplayName(context, uri))
-    }
-    val llmPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) llmSlot = DitSlotSource.LocalUri(uri, queryUriDisplayName(context, uri))
-    }
-    val visionPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) visionSlot = DitSlotSource.LocalUri(uri, queryUriDisplayName(context, uri))
-    }
-    val vaePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vaeSlot = DitSlotSource.LocalUri(uri, queryUriDisplayName(context, uri))
-    }
-    val tokPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) tokenizerSlot = DitSlotSource.LocalUri(uri, queryUriDisplayName(context, uri))
-    }
-
-    val canAssemble = derivedId.isNotEmpty() &&
-        nameError == null &&
-        ditSlot != null &&
-        llmSlot != null &&
-        vaeSlot != null &&
-        tokenizerSlot != null &&
-        (!needsVision || visionSlot != null)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.custom_dit_dialog_title)) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.custom_dit_dialog_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-
-                OutlinedTextField(
-                    value = modelName,
-                    onValueChange = { modelName = it },
-                    label = { Text(stringResource(R.string.rename_model_label)) },
-                    singleLine = true,
-                    isError = nameError != null,
-                    supportingText = nameError?.let { { Text(it) } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Text(
-                    text = stringResource(R.string.custom_dit_arch_label),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CustomDitAssemblyHelper.SUPPORTED_DIT_KINDS.forEach { kind ->
-                        FilterChip(
-                            selected = ditKind == kind,
-                            onClick = { ditKind = kind },
-                            label = { Text(kind.uppercase()) },
-                        )
-                    }
-                }
-
-                DitComponentSlotRow(
-                    title = stringResource(R.string.custom_dit_slot_dit),
-                    source = ditSlot,
-                    matchingShared = emptyList(),
-                    onPickLocal = { ditPicker.launch(arrayOf("*/*")) },
-                    onPickShared = { ditSlot = DitSlotSource.SharedBlob(it) },
-                )
-                DitComponentSlotRow(
-                    title = stringResource(R.string.custom_dit_slot_llm),
-                    source = llmSlot,
-                    matchingShared = sharedBlobs.filter { it.fileName == "llm.gguf" },
-                    onPickLocal = { llmPicker.launch(arrayOf("*/*")) },
-                    onPickShared = { llmSlot = DitSlotSource.SharedBlob(it) },
-                )
-                if (needsVision) {
-                    DitComponentSlotRow(
-                        title = stringResource(R.string.custom_dit_slot_vision),
-                        source = visionSlot,
-                        matchingShared = sharedBlobs.filter { it.fileName == "llm_vision.gguf" },
-                        onPickLocal = { visionPicker.launch(arrayOf("*/*")) },
-                        onPickShared = { visionSlot = DitSlotSource.SharedBlob(it) },
-                    )
-                }
-                DitComponentSlotRow(
-                    title = stringResource(R.string.custom_dit_slot_vae),
-                    source = vaeSlot,
-                    matchingShared = sharedBlobs.filter { it.fileName == "vae.safetensors" },
-                    onPickLocal = { vaePicker.launch(arrayOf("*/*")) },
-                    onPickShared = { vaeSlot = DitSlotSource.SharedBlob(it) },
-                )
-                DitComponentSlotRow(
-                    title = stringResource(R.string.custom_dit_slot_tokenizer),
-                    source = tokenizerSlot,
-                    matchingShared = sharedBlobs.filter { it.fileName == "tokenizer.json" },
-                    onPickLocal = { tokPicker.launch(arrayOf("*/*")) },
-                    onPickShared = { tokenizerSlot = DitSlotSource.SharedBlob(it) },
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = canAssemble,
-                onClick = {
-                    onAssemble(
-                        CustomDitAssemblyRequest(
-                            modelName = derivedId,
-                            ditKind = ditKind,
-                            ditWeight = ditSlot!!,
-                            llm = llmSlot!!,
-                            llmVision = if (needsVision) visionSlot else null,
-                            vae = vaeSlot!!,
-                            tokenizer = tokenizerSlot!!,
-                        ),
-                    )
-                },
-            ) {
-                Text(stringResource(R.string.confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel))
-            }
+    val nameError = CustomDitModelRules.resolveNameError(
+        modelName = state.modelName,
+        existingIds = existingIds,
+        isReservedId = { id ->
+            ModelRepository.isReservedModelId(id, ModelStorage.ignoresCase(context))
         },
     )
-}
+    val canAssemble = CustomDitModelRules.canAssemble(
+        modelName = state.modelName,
+        nameError = nameError,
+        hasDitWeight = state.ditSlot != null,
+        hasLlm = state.llmSlot != null,
+        hasVae = state.vaeSlot != null,
+        hasTokenizer = state.tokenizerSlot != null,
+        needsVision = state.needsVision,
+        hasVision = state.visionSlot != null,
+    )
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DitComponentSlotRow(
-    title: String,
-    source: DitSlotSource?,
-    matchingShared: List<SharedBlobRecord>,
-    onPickLocal: () -> Unit,
-    onPickShared: (SharedBlobRecord) -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
+    val pickDitLocal = rememberCustomDitLocalUriPicker(context, state::selectDitLocal)
+    val pickLlmLocal = rememberCustomDitLocalUriPicker(context, state::selectLlmLocal)
+    val pickVisionLocal = rememberCustomDitLocalUriPicker(context, state::selectVisionLocal)
+    val pickVaeLocal = rememberCustomDitLocalUriPicker(context, state::selectVaeLocal)
+    val pickTokenizerLocal = rememberCustomDitLocalUriPicker(context, state::selectTokenizerLocal)
+
+    CustomDitDialogFrame(
+        canAssemble = canAssemble,
+        onConfirm = {
+            val request = state.buildAssemblyRequest()
+            if (request != null) onAssemble(request)
+        },
+        onDismiss = onDismiss,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall)
-            val summary = when (source) {
-                is DitSlotSource.LocalUri -> source.displayName
-
-                is DitSlotSource.SharedBlob -> stringResource(
-                    R.string.custom_dit_reusing_shared,
-                    source.record.sharedKey,
-                    AssetInventoryRepository.formatBytes(source.record.sizeBytes),
-                )
-
-                null -> stringResource(R.string.custom_dit_not_selected)
-            }
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (source != null) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-            OutlinedButton(
-                onClick = onPickLocal,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.custom_dit_pick_file))
-            }
-            if (matchingShared.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    matchingShared.forEach { blob ->
-                        FilterChip(
-                            selected = (source as? DitSlotSource.SharedBlob)?.record?.sharedKey == blob.sharedKey,
-                            onClick = { onPickShared(blob) },
-                            label = { Text(blob.sharedKey) },
-                        )
-                    }
-                }
-            }
-        }
+        CustomDitDialogContent(
+            modelName = state.modelName,
+            onModelNameChange = state::updateModelName,
+            nameError = nameError,
+            ditKind = state.ditKind,
+            onDitKindSelect = state::selectDitKind,
+            ditSlot = CustomDitSlotBinding(
+                source = state.ditSlot,
+                onPickLocal = pickDitLocal,
+                onPickShared = state::selectDitShared,
+            ),
+            llmSlot = CustomDitSlotBinding(
+                source = state.llmSlot,
+                onPickLocal = pickLlmLocal,
+                onPickShared = state::selectLlmShared,
+            ),
+            visionSlot = CustomDitSlotBinding(
+                source = state.visionSlot,
+                onPickLocal = pickVisionLocal,
+                onPickShared = state::selectVisionShared,
+            ),
+            vaeSlot = CustomDitSlotBinding(
+                source = state.vaeSlot,
+                onPickLocal = pickVaeLocal,
+                onPickShared = state::selectVaeShared,
+            ),
+            tokenizerSlot = CustomDitSlotBinding(
+                source = state.tokenizerSlot,
+                onPickLocal = pickTokenizerLocal,
+                onPickShared = state::selectTokenizerShared,
+            ),
+            sharedBlobs = state.sharedBlobs,
+            needsVision = state.needsVision,
+        )
     }
 }
 
@@ -417,13 +169,14 @@ internal suspend fun assembleCustomDitModel(
             is DitSlotSource.LocalUri -> CustomDitAssemblyHelper.resolveDitWeightFileName(src.displayName)
             is DitSlotSource.SharedBlob -> CustomDitAssemblyHelper.resolveDitWeightFileName(src.record.fileName)
         }
-        val slots = buildList {
-            add(ditFileName to request.ditWeight)
-            add("llm.gguf" to request.llm)
-            request.llmVision?.let { add("llm_vision.gguf" to it) }
-            add("vae.safetensors" to request.vae)
-            add("tokenizer.json" to request.tokenizer)
-        }
+        val slots = CustomDitModelRules.buildAssemblySlots(
+            ditWeightFileName = ditFileName,
+            ditWeight = request.ditWeight,
+            llm = request.llm,
+            llmVision = request.llmVision,
+            vae = request.vae,
+            tokenizer = request.tokenizer,
+        )
 
         for ((targetName, source) in slots) {
             withContext(Dispatchers.Main) { onProgress(targetName) }
@@ -462,9 +215,3 @@ internal suspend fun assembleCustomDitModel(
         modelDir.deleteRecursively()
     }
 }
-
-private fun queryUriDisplayName(context: Context, uri: Uri): String = context.contentResolver
-    .query(uri, null, null, null, null)?.use { cursor ->
-        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-        if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
-    } ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
