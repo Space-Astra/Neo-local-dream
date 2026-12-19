@@ -1,68 +1,34 @@
 package io.github.xororz.localdream.ui.screens
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect as AndroidRect
 import android.net.Uri
-import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -86,9 +52,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.scale
 import androidx.navigation.NavController
 import androidx.paging.compose.collectAsLazyPagingItems
 import io.github.xororz.localdream.BuildConfig
@@ -98,14 +61,11 @@ import io.github.xororz.localdream.data.HistoryFilter
 import io.github.xororz.localdream.data.HistoryItem
 import io.github.xororz.localdream.data.HistoryManager
 import io.github.xororz.localdream.data.ModelRepository
-import io.github.xororz.localdream.data.ModelStorage
 import io.github.xororz.localdream.data.PatchScanner
 import io.github.xororz.localdream.data.PresetRepository
 import io.github.xororz.localdream.data.RemoteRepository
 import io.github.xororz.localdream.data.Resolution
 import io.github.xororz.localdream.data.TagAutocompleteRepository
-import io.github.xororz.localdream.data.TagMatchType
-import io.github.xororz.localdream.data.TagSuggestion
 import io.github.xororz.localdream.data.UpscalerRepository
 import io.github.xororz.localdream.data.db.GenerationPresetEntity
 import io.github.xororz.localdream.navigation.popBackStackIfResumed
@@ -115,16 +75,13 @@ import io.github.xororz.localdream.service.BackgroundGenerationService.Generatio
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
 import io.github.xororz.localdream.ui.screens.modelrun.EditReferenceSelection
 import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
-import io.github.xororz.localdream.ui.screens.modelrun.GenerationErrorBanner
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterState
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterStateHolder
-import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressCard
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStore
-import io.github.xororz.localdream.ui.screens.modelrun.ModelLoadingBanner
-import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
-import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
-import io.github.xororz.localdream.ui.screens.modelrun.PromptReferenceStrip
+import io.github.xororz.localdream.ui.screens.modelrun.RunBodyPromptPage
+import io.github.xororz.localdream.ui.screens.modelrun.RunBodyPromptStateHolder
+import io.github.xororz.localdream.ui.screens.modelrun.RunBodyResultSaveCoordinator
 import io.github.xororz.localdream.ui.screens.modelrun.RunCleanupImageEditStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultOverlays
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultStateHolder
@@ -143,7 +100,6 @@ import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.modelrun.addRunCleanupEditReferences
 import io.github.xororz.localdream.ui.screens.modelrun.canOfferUltrafixAction
 import io.github.xororz.localdream.ui.screens.modelrun.canOfferUpscaleAction
-import io.github.xororz.localdream.ui.screens.modelrun.canStartGeneration
 import io.github.xororz.localdream.ui.screens.modelrun.clearPrimaryClipboard
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
 import io.github.xororz.localdream.ui.screens.modelrun.fitsUltrafixWindow
@@ -151,7 +107,9 @@ import io.github.xororz.localdream.ui.screens.modelrun.handleRunCleanupCropCompl
 import io.github.xororz.localdream.ui.screens.modelrun.handleRunCleanupInpaintComplete
 import io.github.xororz.localdream.ui.screens.modelrun.initialGenerationTemplate
 import io.github.xororz.localdream.ui.screens.modelrun.launchRunFlowUpscale
+import io.github.xororz.localdream.ui.screens.modelrun.loadRunBodyEmbeddingNames
 import io.github.xororz.localdream.ui.screens.modelrun.readClipboardText
+import io.github.xororz.localdream.ui.screens.modelrun.rememberRunBodyMediaPickers
 import io.github.xororz.localdream.ui.screens.modelrun.resolveLiveShareMode
 import io.github.xororz.localdream.ui.screens.modelrun.runCleanupClearImg2imgState
 import io.github.xororz.localdream.ui.screens.modelrun.saveRunCleanupDrawing
@@ -159,13 +117,10 @@ import io.github.xororz.localdream.ui.screens.modelrun.sendRunCleanupBitmapToImg
 import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
 import io.github.xororz.localdream.ui.screens.modelrun.toProgressUiState
 import io.github.xororz.localdream.ui.screens.modelrun.ultrafixTileSize
-import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.LogCapture
 import io.github.xororz.localdream.utils.ParamShareField
-import io.github.xororz.localdream.utils.saveImage
 import io.github.xororz.localdream.utils.saveImageFromFile
 import java.io.File
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -268,6 +223,13 @@ fun ModelRunScreen(
         RunFlowResultStateHolder<Bitmap, Uri, AndroidRect>(modelId)
     }
     val resultState = resultFlow.state
+    val resultSave = remember(resultFlow) {
+        RunBodyResultSaveCoordinator(
+            context = context,
+            scope = coroutineScope,
+            resultFlow = resultFlow,
+        )
+    }
 
     // Generation execution state (progress, backend readiness, batch position,
     // returned seed, recorded template) lives in its holder; the aliases below
@@ -366,50 +328,24 @@ fun ModelRunScreen(
         }
     }
 
-    // Names of imported textual-inversion embeddings (filename stems). Refreshed
-    // when either prompt field gains focus so newly-imported embeddings show up
+    // Imported textual-inversion embeddings (filename stems) and their
+    // suggestion ranking live in the prompt state holder; refreshed whenever
+    // either prompt field gains focus so newly-imported embeddings show up
     // without re-entering the screen.
-    var embeddingNames by remember { mutableStateOf<List<String>>(emptyList()) }
-
-    // Build embedding TagSuggestion rows for the current query. Returns at most
-    // `limit` entries: prefix matches first, then contains matches. Comparison
-    // normalizes spaces/dashes to underscores so users typing either form match.
-    fun embeddingSuggestionsFor(query: String, limit: Int = 5): List<TagSuggestion> {
-        if (embeddingNames.isEmpty()) return emptyList()
-        val q = query.trim()
-            .lowercase()
-            .replace(' ', '_')
-            .replace('-', '_')
-        if (q.isEmpty()) return emptyList()
-        val prefix = mutableListOf<TagSuggestion>()
-        val contains = mutableListOf<TagSuggestion>()
-        for (name in embeddingNames) {
-            val normalized = name.lowercase().replace(' ', '_').replace('-', '_')
-            val idx = normalized.indexOf(q)
-            if (idx < 0) continue
-            val suggestion = TagSuggestion(
-                replacementTag = name,
-                primaryText = name,
-                secondaryText = null,
-                matchType = TagMatchType.Embedding,
-                category = 0,
-                postCount = 0,
-                score = 0,
-            )
-            if (idx == 0) prefix += suggestion else contains += suggestion
-        }
-        return (prefix + contains).take(limit)
+    val promptBody = remember {
+        RunBodyPromptStateHolder(
+            loadEmbeddingNames = { loadRunBodyEmbeddingNames(context) },
+        )
     }
-
     val promptField = rememberPromptFieldController(
         repository = tagAutocompleteRepository,
         suggestionCount = tagSuggestionCount,
-        embeddingSuggestionsFor = { embeddingSuggestionsFor(it) },
+        embeddingSuggestionsFor = { promptBody.embeddingSuggestionsFor(it) },
     )
     val negativePromptField = rememberPromptFieldController(
         repository = tagAutocompleteRepository,
         suggestionCount = tagSuggestionCount,
-        embeddingSuggestionsFor = { embeddingSuggestionsFor(it) },
+        embeddingSuggestionsFor = { promptBody.embeddingSuggestionsFor(it) },
     )
     promptField.autocompleteAvailable = tagAutocompleteAvailable
     negativePromptField.autocompleteAvailable = tagAutocompleteAvailable
@@ -523,19 +459,10 @@ fun ModelRunScreen(
         )
     }
     LaunchedEffect(promptField.isFocused, negativePromptField.isFocused) {
-        if (!promptField.isFocused && !negativePromptField.isFocused) return@LaunchedEffect
-        val names = withContext(Dispatchers.IO) {
-            ModelStorage.embeddingsDir(context)
-                .takeIf { it.isDirectory }
-                ?.listFiles()
-                ?.asSequence()
-                ?.filter { it.isFile && it.extension.equals("safetensors", ignoreCase = true) }
-                ?.map { it.nameWithoutExtension }
-                ?.sortedBy { it.lowercase() }
-                ?.toList()
-                .orEmpty()
-        }
-        embeddingNames = names
+        promptBody.refreshEmbeddingNamesIfFocused(
+            promptFocused = promptField.isFocused,
+            negativePromptFocused = negativePromptField.isFocused,
+        )
     }
 
     // History-item ids whose bitmaps may be stitched back into the inpaint source
@@ -609,10 +536,6 @@ fun ModelRunScreen(
     PromptTokenCountEffect(promptField, backendReady = backendReady, backendHost = backendHost)
     PromptTokenCountEffect(negativePromptField, backendReady = backendReady, backendHost = backendHost)
 
-    fun processSelectedImage(uri: Uri) {
-        editFlow.beginCrop(uri)
-    }
-
     fun sendBitmapToImg2img(bitmap: Bitmap) {
         sendRunCleanupBitmapToImg2img(
             context = context,
@@ -640,20 +563,6 @@ fun ModelRunScreen(
         )
     }
 
-    // Appends to the current reference set, so references can be picked in
-    // several rounds. There is deliberately no count limit: each reference
-    // lengthens the DiT sequence, and how many fit is left to the user.
-    fun processEditReferences(uris: List<Uri>) {
-        addRunCleanupEditReferences(
-            context = context,
-            scope = scope,
-            editFlow = editFlow,
-            uris = uris,
-            saveFailedMessage = msgSaveFailed,
-            unknownErrorMessage = msgUnknownError,
-        )
-    }
-
     // A DiT base image is cropped to the exact output size, so any size change
     // (sliders, imported params, restored preferences) invalidates it and its
     // mask; the user has to crop again. References have no size tie and stay.
@@ -668,136 +577,23 @@ fun ModelRunScreen(
         )
     }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        PickVisualMedia(),
-    ) { uri ->
-        uri?.let { processSelectedImage(it) }
-    }
-
-    val editPhotoPickerLauncher = rememberLauncherForActivityResult(
-        PickMultipleVisualMedia(),
-    ) { uris -> processEditReferences(uris) }
-
-    val editContentPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetMultipleContents(),
-    ) { uris -> processEditReferences(uris) }
-
-    val contentPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent(),
-    ) { uri ->
-        uri?.let { processSelectedImage(it) }
-    }
-
-    val requestStoragePermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { isGranted ->
-        if (isGranted) {
-            contentPickerLauncher.launch("image/*")
-        } else {
-            Toast.makeText(
-                context,
-                msgMediaPermissionHint,
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-    }
-
-    fun onAddEditReferencesClick() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            editPhotoPickerLauncher.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
-        } else {
-            editContentPickerLauncher.launch("image/*")
-        }
-    }
-
-    fun onSelectImageClick() {
-        when {
-            // Android 13+
-            Build.VERSION.SDK_INT >= 33 -> {
-                // PhotoPicker API
-                photoPickerLauncher.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
-            }
-
-            // Android 12-
-            else -> {
-                when {
-                    ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.READ_EXTERNAL_STORAGE,
-                    ) == PackageManager.PERMISSION_GRANTED -> {
-                        contentPickerLauncher.launch("image/*")
-                    }
-
-                    else -> {
-                        requestStoragePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
-                    }
-                }
-            }
-        }
-    }
-
-    fun handleSaveImage(context: Context, bitmap: Bitmap, onSuccess: () -> Unit, onError: (String) -> Unit) {
-        if (!checkStoragePermission(context)) {
-            onError("need storage permission to save image")
-            return
-        }
-
-        val snapshot = resultFlow.state.sourceSnapshot
-        val shouldStitch = resultFlow.state.shouldStitchOnSave
-
-        coroutineScope.launch {
-            if (shouldStitch) {
-                withContext(Dispatchers.IO) {
-                    try {
-                        val originalBitmap =
-                            context.contentResolver.openInputStream(snapshot.selectedImageUri!!)!!
-                                .use { BitmapFactory.decodeStream(it) }
-
-                        val mutableOriginal =
-                            originalBitmap.copy(Bitmap.Config.ARGB_8888, true)
-
-                        snapshot.drawingOverlayBitmap?.let { drawing ->
-                            drawImageOverlay(mutableOriginal, drawing, snapshot.cropRect!!)
-                        }
-
-                        val rectW = snapshot.cropRect!!.width()
-                        val rectH = snapshot.cropRect!!.height()
-                        val resizedPatch = bitmap.scale(rectW, rectH)
-
-                        // Feather-blend along the mask instead of pasting the
-                        // whole rectangle: the patch's unmasked pixels went
-                        // through a resample round trip and differ subtly from
-                        // the original, which shows up as a square seam.
-                        drawInpaintPatch(
-                            target = mutableOriginal,
-                            patch = resizedPatch,
-                            mask = snapshot.maskBitmap,
-                            left = snapshot.cropRect!!.left,
-                            top = snapshot.cropRect!!.top,
-                        )
-
-                        saveImage(
-                            context = context,
-                            bitmap = mutableOriginal,
-                            onSuccess = onSuccess,
-                            onError = onError,
-                        )
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            onError("Failed to create composite image: ${e.localizedMessage}")
-                        }
-                    }
-                }
-            } else {
-                saveImage(
-                    context = context,
-                    bitmap = bitmap,
-                    onSuccess = onSuccess,
-                    onError = onError,
-                )
-            }
-        }
-    }
+    // Base-image picker routes through the crop editor; edit references append
+    // to the current reference set (no count limit: each reference lengthens
+    // the DiT sequence, and how many fit is left to the user).
+    val mediaPickers = rememberRunBodyMediaPickers(
+        onBaseImagePicked = editFlow::beginCrop,
+        onEditReferencesPicked = { uris ->
+            addRunCleanupEditReferences(
+                context = context,
+                scope = scope,
+                editFlow = editFlow,
+                uris = uris,
+                saveFailedMessage = msgSaveFailed,
+                unknownErrorMessage = msgUnknownError,
+            )
+        },
+        mediaPermissionHint = msgMediaPermissionHint,
+    )
 
     fun handleExit() {
         generationCoordinator.cleanup()
@@ -1013,285 +809,6 @@ fun ModelRunScreen(
         onDismiss = generationFlow::dismissInterruptDialog,
     )
 
-    // === Page Composable Functions ===
-    @Composable
-    fun PromptPage() {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                // Reserve the IME area so the scroll viewport ends above the
-                // keyboard; the focused prompt field is then scrolled above the IME
-                // (which also keeps its window position accurate for the popup).
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            ModelLoadingBanner(visible = isCheckingBackend)
-            AnimatedVisibility(
-                visible = resultState.intermediateImage == null,
-                enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
-                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
-            ) {
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(R.string.prompt_settings),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (useImg2img) {
-                                    // Native edit models take a base image and any number of
-                                    // references through one entry; a menu picks
-                                    // which one to add.
-                                    Box {
-                                        TextButton(
-                                            onClick = {
-                                                if (supportsReferenceEditing) {
-                                                    editFlow.openReferenceEditMenu()
-                                                } else {
-                                                    onSelectImageClick()
-                                                }
-                                            },
-                                            contentPadding = PaddingValues(
-                                                horizontal = 8.dp,
-                                                vertical = 8.dp,
-                                            ),
-                                        ) {
-                                            Text(
-                                                if (supportsReferenceEditing) {
-                                                    stringResource(R.string.flux_edit)
-                                                } else {
-                                                    "img2img"
-                                                },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                modifier = Modifier.padding(end = 4.dp),
-                                            )
-                                            Icon(
-                                                Icons.Default.Image,
-                                                contentDescription = "select image",
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        DropdownMenu(
-                                            expanded = editState.showReferenceEditMenu,
-                                            onDismissRequest = editFlow::dismissReferenceEditMenu,
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.flux_base_image)) },
-                                                leadingIcon = {
-                                                    Icon(Icons.Default.Image, contentDescription = null)
-                                                },
-                                                onClick = {
-                                                    editFlow.dismissReferenceEditMenu()
-                                                    onSelectImageClick()
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = {
-                                                    Text(stringResource(R.string.flux_reference_images))
-                                                },
-                                                leadingIcon = {
-                                                    Icon(
-                                                        Icons.Default.AddPhotoAlternate,
-                                                        contentDescription = null,
-                                                    )
-                                                },
-                                                enabled = editState.canAddReferences,
-                                                onClick = {
-                                                    editFlow.dismissReferenceEditMenu()
-                                                    onAddEditReferencesClick()
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                                TextButton(
-                                    onClick = screenDialogs::openAdvancedSettings,
-                                    contentPadding = PaddingValues(
-                                        horizontal = 8.dp,
-                                        vertical = 8.dp,
-                                    ),
-                                ) {
-                                    Text(
-                                        stringResource(R.string.advanced_settings),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.padding(end = 4.dp),
-                                    )
-                                    Icon(
-                                        Icons.Default.Settings,
-                                        contentDescription = stringResource(R.string.settings),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        ControlledPromptTagTextField(
-                            controller = promptField,
-                            autocompleteAvailable = tagAutocompleteAvailable,
-                            modifier = Modifier.fillMaxWidth(),
-                            label = {
-                                PromptCountLabel(
-                                    label = stringResource(R.string.image_prompt),
-                                    count = promptField.tokenCount,
-                                    max = promptField.tokenMax,
-                                    showCount = promptField.text.isNotEmpty(),
-                                )
-                            },
-                        )
-
-                        ControlledPromptTagTextField(
-                            controller = negativePromptField,
-                            autocompleteAvailable = tagAutocompleteAvailable,
-                            modifier = Modifier.fillMaxWidth(),
-                            label = {
-                                PromptCountLabel(
-                                    label = stringResource(R.string.negative_prompt),
-                                    count = negativePromptField.tokenCount,
-                                    max = negativePromptField.tokenMax,
-                                    showCount = negativePromptField.text.isNotEmpty(),
-                                )
-                            },
-                        )
-
-                        PromptPresetRow(
-                            presets = presets,
-                            enabled = !isRunning,
-                            onApplyPreset = { preset -> applyPreset(preset) },
-                        )
-
-                        ParameterSummaryChips(
-                            isFixedCanvas = model?.usesFixedCanvas == true,
-                            aspectRatio = aspectRatio,
-                            width = currentWidth,
-                            height = currentHeight,
-                            steps = steps.roundToInt(),
-                            cfg = cfg,
-                            batchCounts = batchCounts,
-                            denoiseStrength = denoiseStrength,
-                            useImg2img = useImg2img,
-                            seed = seed,
-                            scheduler = scheduler,
-                            enabled = !isRunning,
-                            onChipClick = screenDialogs::onParameterChipClick,
-                        )
-
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                generationCoordinator.startBatchGeneration(
-                                    backendHost = backendHost,
-                                    supportsReferenceEditing = supportsReferenceEditing,
-                                    usesFixedCanvas = model?.usesFixedCanvas == true,
-                                    runOnCpu = model?.runOnCpu ?: false,
-                                )
-                            },
-                            enabled = canStartGeneration(
-                                serviceProgress = serviceState is GenerationState.Progress,
-                                isRunning = isRunning,
-                                isUpscaling = resultState.isUpscaling,
-                                isUltrafixPreparing = resultState.isUltrafixPreparing,
-                                backendReady = backendReady,
-                                isCheckingBackend = isCheckingBackend,
-                                hasPendingImage = editState.hasSelectedImage,
-                                imageEncodeDone = editState.base64EncodeDone,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            AnimatedContent(
-                                targetState = serviceState is GenerationState.Progress ||
-                                    resultState.isUpscaling,
-                                transitionSpec = {
-                                    (
-                                        fadeIn(animationSpec = tween(Motion.DurationShort)) + scaleIn(
-                                            initialScale = 0.8f,
-                                            animationSpec = tween(Motion.DurationShort),
-                                        )
-                                        )
-                                        .togetherWith(
-                                            fadeOut(animationSpec = tween(Motion.DurationShort)) + scaleOut(
-                                                targetScale = 0.8f,
-                                                animationSpec = tween(Motion.DurationShort),
-                                            ),
-                                        )
-                                },
-                                label = "GenerateButtonContent",
-                            ) { isLoading ->
-                                if (isLoading) {
-                                    LoadingIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                    )
-                                } else {
-                                    Text(stringResource(R.string.generate_image))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            GenerationErrorBanner(
-                message = errorMessage,
-                onDismiss = generationFlow::dismissError,
-            )
-            GenerationProgressCard(
-                state = generationState.toProgressUiState(batchCounts),
-                intermediatePreview = resultState.intermediateImage,
-                onStop = { interruptGeneration() },
-            )
-            PromptReferenceStrip(
-                visible = editState.isReferenceStripVisible,
-                selectedImageUri = editState.selectedImageUri,
-                croppedBitmap = editState.croppedBitmap,
-                maskBitmap = editState.maskBitmap,
-                isInpaintMode = editState.isInpaintMode,
-                supportsReferenceEditing = supportsReferenceEditing,
-                isRunning = isRunning,
-                references = editState.references,
-                referencesLoading = editState.referencesLoading,
-                onRemoveBaseImage = {
-                    if (supportsReferenceEditing) {
-                        editFlow.clearBaseImage()
-                    } else {
-                        clearImg2imgState()
-                    }
-                },
-                onDrawClick = { editFlow.openDrawEditor() },
-                onCreateMaskClick = {
-                    if (!editFlow.openInpaintEditor()) {
-                        Toast.makeText(
-                            context,
-                            msgPleaseCropFirst,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                },
-                onEditMaskClick = {
-                    editFlow.openInpaintEditor(requireExistingMask = true)
-                },
-                onClearMask = editFlow::clearMask,
-                onRemoveReference = editFlow::removeReferenceAt,
-                onAddReferencesClick = { onAddEditReferencesClick() },
-            )
-        }
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1410,7 +927,78 @@ fun ModelRunScreen(
                         .consumeWindowInsets(paddingValues),
                 ) { page ->
                     when (page) {
-                        0 -> PromptPage()
+                        0 -> RunBodyPromptPage(
+                            isCheckingBackend = isCheckingBackend,
+                            intermediateImageVisible = resultState.intermediateImage == null,
+                            useImg2img = useImg2img,
+                            supportsReferenceEditing = supportsReferenceEditing,
+                            showReferenceEditMenu = editState.showReferenceEditMenu,
+                            canAddReferences = editState.canAddReferences,
+                            promptField = promptField,
+                            negativePromptField = negativePromptField,
+                            tagAutocompleteAvailable = tagAutocompleteAvailable,
+                            presets = presets,
+                            isRunning = isRunning,
+                            isFixedCanvas = model?.usesFixedCanvas == true,
+                            aspectRatio = aspectRatio,
+                            width = currentWidth,
+                            height = currentHeight,
+                            steps = steps,
+                            cfg = cfg,
+                            batchCounts = batchCounts,
+                            denoiseStrength = denoiseStrength,
+                            seed = seed,
+                            scheduler = scheduler,
+                            serviceInProgress = serviceState is GenerationState.Progress,
+                            isUpscaling = resultState.isUpscaling,
+                            isUltrafixPreparing = resultState.isUltrafixPreparing,
+                            backendReady = backendReady,
+                            hasPendingImage = editState.hasSelectedImage,
+                            imageEncodeDone = editState.base64EncodeDone,
+                            errorMessage = errorMessage,
+                            progressState = generationState.toProgressUiState(batchCounts),
+                            intermediatePreview = resultState.intermediateImage,
+                            editState = editState,
+                            onOpenReferenceEditMenu = editFlow::openReferenceEditMenu,
+                            onDismissReferenceEditMenu = editFlow::dismissReferenceEditMenu,
+                            onSelectImageClick = mediaPickers::onSelectImageClick,
+                            onAddEditReferencesClick = mediaPickers::onAddEditReferencesClick,
+                            onOpenAdvancedSettings = screenDialogs::openAdvancedSettings,
+                            onApplyPreset = { preset -> applyPreset(preset) },
+                            onParameterChipClick = screenDialogs::onParameterChipClick,
+                            onGenerate = {
+                                generationCoordinator.startBatchGeneration(
+                                    backendHost = backendHost,
+                                    supportsReferenceEditing = supportsReferenceEditing,
+                                    usesFixedCanvas = model?.usesFixedCanvas == true,
+                                    runOnCpu = model?.runOnCpu ?: false,
+                                )
+                            },
+                            onDismissError = generationFlow::dismissError,
+                            onStop = { interruptGeneration() },
+                            onRemoveBaseImage = {
+                                if (supportsReferenceEditing) {
+                                    editFlow.clearBaseImage()
+                                } else {
+                                    clearImg2imgState()
+                                }
+                            },
+                            onDrawClick = editFlow::openDrawEditor,
+                            onCreateMaskClick = {
+                                if (!editFlow.openInpaintEditor()) {
+                                    Toast.makeText(
+                                        context,
+                                        msgPleaseCropFirst,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            },
+                            onEditMaskClick = {
+                                editFlow.openInpaintEditor(requireExistingMask = true)
+                            },
+                            onClearMask = editFlow::clearMask,
+                            onRemoveReference = editFlow::removeReferenceAt,
+                        )
 
                         1 -> ModelRunResultPage(
                             currentBitmap = resultState.currentImage,
@@ -1474,24 +1062,7 @@ fun ModelRunScreen(
                             onUpscaleClick = resultFlow::openUpscalerDialog,
                             onUltrafixClick = resultFlow::openUltrafixConfirmDialog,
                             onSaveClick = { bitmap ->
-                                handleSaveImage(
-                                    context = context,
-                                    bitmap = bitmap,
-                                    onSuccess = {
-                                        Toast.makeText(
-                                            context,
-                                            msgImageSaved,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    },
-                                    onError = { error ->
-                                        Toast.makeText(
-                                            context,
-                                            error,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    },
-                                )
+                                resultSave.saveWithToasts(bitmap, msgImageSaved)
                             },
                             onPreviewClick = resultFlow::onPreviewClick,
                             onShowParameters = resultFlow::onShowParametersClick,
@@ -1840,17 +1411,6 @@ fun ModelRunScreen(
             hasError = errorMessage != null,
             localBackendRunning = backendState is BackendService.BackendState.Running,
         )
-    }
-}
-
-@Composable
-private fun PromptCountLabel(label: String, count: Int, max: Int, showCount: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label)
-        if (showCount) {
-            Spacer(Modifier.width(6.dp))
-            Text(if (max == 0) "$count/∞" else "$count/$max")
-        }
     }
 }
 
