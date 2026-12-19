@@ -9,64 +9,63 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonDefaults
-import androidx.compose.runtime.*
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color as ComposeColor
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path as ComposePath
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.core.graphics.createBitmap
 import io.github.xororz.localdream.R
-import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
-import io.github.xororz.localdream.ui.screens.inpaint.contrastTintFor
+import io.github.xororz.localdream.ui.screens.inpaint.BrushColorPickerDialog
+import io.github.xororz.localdream.ui.screens.inpaint.INPAINT_TOUCH_TOLERANCE_DP
+import io.github.xororz.localdream.ui.screens.inpaint.InpaintClearMaskDialog
+import io.github.xororz.localdream.ui.screens.inpaint.InpaintControlsPanel
+import io.github.xororz.localdream.ui.screens.inpaint.InpaintErrorOverlay
+import io.github.xororz.localdream.ui.screens.inpaint.InpaintLoadingOverlay
+import io.github.xororz.localdream.ui.screens.inpaint.InpaintTopBar
+import io.github.xororz.localdream.ui.screens.inpaint.InpaintTransformedPreview
+import io.github.xororz.localdream.ui.screens.inpaint.addInpaintPath
+import io.github.xororz.localdream.ui.screens.inpaint.brushSizeToImagePixels
+import io.github.xororz.localdream.ui.screens.inpaint.canvasToContentPoint
+import io.github.xororz.localdream.ui.screens.inpaint.computeFittedImageRect
+import io.github.xororz.localdream.ui.screens.inpaint.computeZoomPanUpdate
 import io.github.xororz.localdream.ui.screens.inpaint.invertMaskAlphaInPlace
+import io.github.xororz.localdream.ui.screens.inpaint.mapCanvasToImagePoint
+import io.github.xororz.localdream.ui.screens.inpaint.recolorBrushPaths
+import io.github.xororz.localdream.ui.screens.inpaint.redoInpaintPath
+import io.github.xororz.localdream.ui.screens.inpaint.toolModeFromName
+import io.github.xororz.localdream.ui.screens.inpaint.undoInpaintPath
 import java.io.ByteArrayOutputStream
 import java.util.Base64
-import kotlin.math.max
-import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -103,19 +102,18 @@ fun InpaintScreen(
         remember { context.getSharedPreferences("inpaint_prefs", Context.MODE_PRIVATE) }
     val defaultColor = Color.WHITE
     val savedColor = remember { sharedPrefs.getInt("brush_color", defaultColor) }
-    val savedToolMode =
-        remember { sharedPrefs.getString("tool_mode", ToolMode.BRUSH.name) ?: ToolMode.BRUSH.name }
+    val savedToolModeName = remember { sharedPrefs.getString("tool_mode", ToolMode.BRUSH.name) }
 
     var brushColor by remember { mutableIntStateOf(savedColor) }
     var showColorPicker by remember { mutableStateOf(false) }
-    var currentToolMode by remember { mutableStateOf(ToolMode.valueOf(savedToolMode)) }
+    var currentToolMode by remember { mutableStateOf(toolModeFromName(savedToolModeName)) }
 
     LaunchedEffect(currentToolMode) {
         sharedPrefs.edit { putString("tool_mode", currentToolMode.name) }
     }
 
     val colorOptions = remember {
-        arrayOf(
+        listOf(
             Color.WHITE,
             Color.RED,
             Color.GREEN,
@@ -151,7 +149,6 @@ fun InpaintScreen(
     var committedMaskImage by remember { mutableStateOf(committedBuffers[0].asImageBitmap()) }
 
     val androidPath = remember { Path() }
-    val liveComposePath = remember { ComposePath() }
     var brushSizeDpValue by remember { mutableFloatStateOf(30f) }
     var isDrawing by remember { mutableStateOf(false) }
     val currentPathPoints = remember { mutableStateListOf<Offset>() }
@@ -212,9 +209,10 @@ fun InpaintScreen(
     var displayUpdateTrigger by remember { mutableIntStateOf(0) }
 
     fun updateAllBrushPaths(newColor: Int) {
-        pathHistory.forEachIndexed { index, pathData ->
-            if (pathData.mode == ToolMode.BRUSH) {
-                pathHistory[index] = pathData.copy(color = newColor)
+        val updatedPaths = recolorBrushPaths(pathHistory, newColor)
+        for (index in updatedPaths.indices) {
+            if (updatedPaths[index] !== pathHistory[index]) {
+                pathHistory[index] = updatedPaths[index]
             }
         }
     }
@@ -226,37 +224,13 @@ fun InpaintScreen(
         displayUpdateTrigger++
     }
 
-    fun mapToImageCoordinate(canvasPoint: Offset): Offset? {
-        val rect = imageRect ?: return null
-        if (!rect.contains(canvasPoint)) {
-            val tolerance = 5f * density.density
-            if (canvasPoint.x < rect.left - tolerance ||
-                canvasPoint.x > rect.right + tolerance ||
-                canvasPoint.y < rect.top - tolerance ||
-                canvasPoint.y > rect.bottom + tolerance
-            ) {
-                return null
-            }
-        }
-        val clampedX = canvasPoint.x.coerceIn(rect.left, rect.right)
-        val clampedY = canvasPoint.y.coerceIn(rect.top, rect.bottom)
-        val relativeX = (clampedX - rect.left) / rect.width
-        val relativeY = (clampedY - rect.top) / rect.height
-        return Offset(
-            relativeX * originalBitmap.width,
-            relativeY * originalBitmap.height,
-        )
-    }
-
-    fun convertDpToImagePixels(dpValue: Float, density: Density, imageRect: Rect?, originalWidth: Int): Float {
-        val rect = imageRect ?: return dpValue
-
-        val brushSizeInScreenPx = with(density) { dpValue.dp.toPx() }
-
-        val scale = if (rect.width > 0) originalWidth.toFloat() / rect.width else 1f
-
-        return max(1f, brushSizeInScreenPx * scale)
-    }
+    fun mapToImageCoordinate(canvasPoint: Offset): Offset? = mapCanvasToImagePoint(
+        canvasPoint = canvasPoint,
+        imageRect = imageRect,
+        touchTolerancePx = INPAINT_TOUCH_TOLERANCE_DP * density.density,
+        imageWidth = originalBitmap.width,
+        imageHeight = originalBitmap.height,
+    )
 
     fun rebuildCommittedMask() {
         val nextIndex = 1 - activeBufferIndex
@@ -345,17 +319,13 @@ fun InpaintScreen(
     }
 
     fun undoLastPath() {
-        if (pathHistory.isNotEmpty()) {
-            val lastPath = pathHistory.removeAt(pathHistory.size - 1)
-            redoStack.add(lastPath)
+        if (undoInpaintPath(pathHistory, redoStack) != null) {
             rebuildCommittedMask()
         }
     }
 
     fun redoLastPath() {
-        if (redoStack.isNotEmpty()) {
-            val pathToRedo = redoStack.removeAt(redoStack.size - 1)
-            pathHistory.add(pathToRedo)
+        if (redoInpaintPath(pathHistory, redoStack) != null) {
             rebuildCommittedMask()
         }
     }
@@ -380,102 +350,33 @@ fun InpaintScreen(
     }
 
     if (showClearMaskConfirm) {
-        AlertDialog(
-            onDismissRequest = { showClearMaskConfirm = false },
-            title = { Text(stringResource(R.string.inpaint_clear_title)) },
-            text = { Text(stringResource(R.string.inpaint_clear_confirm)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearMaskConfirm = false
-                        clearMask()
-                    },
-                ) {
-                    Text(stringResource(R.string.inpaint_clear_action))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearMaskConfirm = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
+        InpaintClearMaskDialog(
+            onDismiss = { showClearMaskConfirm = false },
+            onConfirm = {
+                showClearMaskConfirm = false
+                clearMask()
             },
         )
     }
 
     if (showColorPicker) {
-        AlertDialog(
-            onDismissRequest = { showColorPicker = false },
-            title = { Text(stringResource(R.string.brush_color)) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(4),
-                        contentPadding = PaddingValues(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        items(colorOptions.size) { index ->
-                            val color = colorOptions[index]
-                            val isSelected = color == brushColor
-                            Surface(
-                                onClick = {
-                                    brushColor = color
-                                    showColorPicker = false
-                                },
-                                modifier = Modifier
-                                    .padding(8.dp)
-                                    .size(48.dp),
-                                shape = CircleShape,
-                                color = ComposeColor(color),
-                                border = BorderStroke(
-                                    width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    },
-                                ),
-                                shadowElevation = if (isSelected) 4.dp else 1.dp,
-                            ) {}
-                        }
-                    }
-                }
+        BrushColorPickerDialog(
+            colorOptions = colorOptions,
+            selectedColor = brushColor,
+            onSelectColor = { selected ->
+                brushColor = selected
+                showColorPicker = false
             },
-            confirmButton = {
-                TextButton(onClick = { showColorPicker = false }) {
-                    Text(stringResource(R.string.close))
-                }
-            },
+            onDismiss = { showColorPicker = false },
         )
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.set_inpaint_area)) },
-                navigationIcon = {
-                    IconButton(onClick = onCancel) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            if (!isLoading) processMask()
-                        },
-                        enabled = !isLoading,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Complete Marking",
-                        )
-                    }
-                },
+            InpaintTopBar(
+                confirmEnabled = !isLoading,
+                onBack = onCancel,
+                onConfirm = { if (!isLoading) processMask() },
             )
         },
     ) { paddingValues ->
@@ -496,24 +397,12 @@ fun InpaintScreen(
                         .clipToBounds()
                         .onGloballyPositioned { coordinates ->
                             val size = coordinates.size
-                            val imageWidth = size.width.toFloat()
-                            val imageHeight = size.height.toFloat()
-                            val originalAspect =
-                                originalBitmap.width.toFloat() / originalBitmap.height.toFloat()
-                            val boxAspect = imageWidth / imageHeight
-                            val scaledWidth: Float
-                            val scaledHeight: Float
-                            if (originalAspect > boxAspect) {
-                                scaledWidth = imageWidth
-                                scaledHeight = imageWidth / originalAspect
-                            } else {
-                                scaledHeight = imageHeight
-                                scaledWidth = imageHeight * originalAspect
-                            }
-                            val left = (imageWidth - scaledWidth) / 2
-                            val top = (imageHeight - scaledHeight) / 2
-                            val newRect =
-                                Rect(left, top, left + scaledWidth, bottom = top + scaledHeight)
+                            val newRect = computeFittedImageRect(
+                                containerWidth = size.width.toFloat(),
+                                containerHeight = size.height.toFloat(),
+                                imageWidth = originalBitmap.width,
+                                imageHeight = originalBitmap.height,
+                            )
                             if (newRect != imageRect) {
                                 imageRect = newRect
                             }
@@ -527,14 +416,14 @@ fun InpaintScreen(
                                 var isMultiTouch = false
                                 var drawStarted = false
 
-                                fun touchToContent(pos: Offset): Offset {
-                                    val pivotX = containerWidth / 2f
-                                    val pivotY = containerHeight / 2f
-                                    return Offset(
-                                        (pos.x - offsetX - pivotX) / scale + pivotX,
-                                        (pos.y - offsetY - pivotY) / scale + pivotY,
-                                    )
-                                }
+                                fun touchToContent(pos: Offset): Offset = canvasToContentPoint(
+                                    canvasPoint = pos,
+                                    scale = scale,
+                                    offsetX = offsetX,
+                                    offsetY = offsetY,
+                                    pivotX = containerWidth / 2f,
+                                    pivotY = containerHeight / 2f,
+                                )
 
                                 val contentPos = touchToContent(firstDown.position)
                                 val firstImgPt = mapToImageCoordinate(contentPos)
@@ -555,14 +444,16 @@ fun InpaintScreen(
                                         if (drawStarted && !isMultiTouch) {
                                             isDrawing = false
                                             if (currentPathPoints.isNotEmpty()) {
-                                                val imgPxSize = convertDpToImagePixels(
-                                                    brushSizeDpValue,
-                                                    density,
-                                                    imageRect,
-                                                    originalBitmap.width,
+                                                val imgPxSize = brushSizeToImagePixels(
+                                                    brushSizeDp = brushSizeDpValue,
+                                                    screenDensity = density.density,
+                                                    imageRect = imageRect,
+                                                    originalWidth = originalBitmap.width,
                                                 ) / scale
-                                                pathHistory.add(
-                                                    PathData(
+                                                addInpaintPath(
+                                                    paths = pathHistory,
+                                                    redoStack = redoStack,
+                                                    path = PathData(
                                                         points = currentPathPoints.toList(),
                                                         size = imgPxSize,
                                                         mode = currentToolMode,
@@ -570,7 +461,6 @@ fun InpaintScreen(
                                                     ),
                                                 )
                                                 currentPathPoints.clear()
-                                                redoStack.clear()
                                                 liveStrokeTick++
                                             }
                                         } else {
@@ -582,58 +472,27 @@ fun InpaintScreen(
                                     }
 
                                     if (activeChanges.size >= 2) {
+                                        val positions = activeChanges.map { it.position }
                                         if (!isMultiTouch) {
                                             isMultiTouch = true
                                             isDrawing = false
                                             currentPathPoints.clear()
                                             drawStarted = false
-                                            prevPointers = activeChanges.map { it.position }
+                                            prevPointers = positions
                                         }
 
-                                        val positions = activeChanges.map { it.position }
-                                        val prevCentroid = Offset(
-                                            prevPointers.map { it.x }.average().toFloat(),
-                                            prevPointers.map { it.y }.average().toFloat(),
+                                        val update = computeZoomPanUpdate(
+                                            prevPointers = prevPointers,
+                                            currentPointers = positions,
+                                            scale = scale,
+                                            offsetX = offsetX,
+                                            offsetY = offsetY,
+                                            containerWidth = containerWidth,
+                                            containerHeight = containerHeight,
                                         )
-                                        val currCentroid = Offset(
-                                            positions.map { it.x }.average().toFloat(),
-                                            positions.map { it.y }.average().toFloat(),
-                                        )
-
-                                        val prevSpread = if (prevPointers.size >= 2) {
-                                            val dx = prevPointers[0].x - prevPointers[1].x
-                                            val dy = prevPointers[0].y - prevPointers[1].y
-                                            sqrt(dx * dx + dy * dy)
-                                        } else {
-                                            0f
-                                        }
-                                        val currSpread = if (positions.size >= 2) {
-                                            val dx = positions[0].x - positions[1].x
-                                            val dy = positions[0].y - positions[1].y
-                                            sqrt(dx * dx + dy * dy)
-                                        } else {
-                                            0f
-                                        }
-
-                                        val zoomFactor =
-                                            if (prevSpread > 10f) currSpread / prevSpread else 1f
-                                        val panDelta = currCentroid - prevCentroid
-
-                                        val newScale = (scale * zoomFactor).coerceIn(1f, 5f)
-                                        val effectiveZoom = newScale / scale
-
-                                        val pivotX = containerWidth / 2f
-                                        val pivotY = containerHeight / 2f
-                                        val newOffsetX =
-                                            (currCentroid.x - pivotX) * (1f - effectiveZoom) + offsetX * effectiveZoom +
-                                                panDelta.x
-                                        val newOffsetY =
-                                            (currCentroid.y - pivotY) * (1f - effectiveZoom) + offsetY * effectiveZoom +
-                                                panDelta.y
-
-                                        scale = newScale
-                                        offsetX = newOffsetX
-                                        offsetY = newOffsetY
+                                        scale = update.scale
+                                        offsetX = update.offsetX
+                                        offsetY = update.offsetY
 
                                         prevPointers = positions
                                         activeChanges.forEach { it.consume() }
@@ -652,325 +511,55 @@ fun InpaintScreen(
                             }
                         },
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = offsetX
-                                translationY = offsetY
-                            },
-                    ) {
-                        Image(
-                            bitmap = originalImageBitmap,
-                            contentDescription = "Original Image",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    compositingStrategy = CompositingStrategy.Offscreen
-                                    alpha = 0.6f
-                                },
-                        ) {
-                            liveStrokeTick
-                            val rect = imageRect ?: return@Canvas
-                            drawImage(
-                                image = committedMaskImage,
-                                srcOffset = IntOffset.Zero,
-                                srcSize = IntSize(originalBitmap.width, originalBitmap.height),
-                                dstOffset = IntOffset(rect.left.toInt(), rect.top.toInt()),
-                                dstSize = IntSize(rect.width.toInt(), rect.height.toInt()),
-                            )
-
-                            if (isDrawing && currentPathPoints.size > 1) {
-                                val scaleX = rect.width / originalBitmap.width.toFloat()
-                                val scaleY = rect.height / originalBitmap.height.toFloat()
-                                liveComposePath.reset()
-                                val p0 = currentPathPoints[0]
-                                liveComposePath.moveTo(
-                                    rect.left + p0.x * scaleX,
-                                    rect.top + p0.y * scaleY,
-                                )
-                                for (i in 1 until currentPathPoints.size) {
-                                    val pt = currentPathPoints[i]
-                                    liveComposePath.lineTo(
-                                        rect.left + pt.x * scaleX,
-                                        rect.top + pt.y * scaleY,
-                                    )
-                                }
-                                val strokePx = with(density) { brushSizeDpValue.dp.toPx() } / scale
-                                drawPath(
-                                    path = liveComposePath,
-                                    color = if (currentToolMode == ToolMode.BRUSH) {
-                                        ComposeColor(brushColor)
-                                    } else {
-                                        ComposeColor.Transparent
-                                    },
-                                    style = Stroke(
-                                        width = strokePx,
-                                        cap = StrokeCap.Round,
-                                        join = StrokeJoin.Round,
-                                    ),
-                                    blendMode = if (currentToolMode == ToolMode.BRUSH) {
-                                        BlendMode.Src
-                                    } else {
-                                        BlendMode.Clear
-                                    },
-                                )
-                            }
-                        }
-                    }
+                    InpaintTransformedPreview(
+                        originalImageBitmap = originalImageBitmap,
+                        committedMaskImage = committedMaskImage,
+                        imageWidth = originalBitmap.width,
+                        imageHeight = originalBitmap.height,
+                        imageRect = imageRect,
+                        zoomScale = scale,
+                        offsetX = offsetX,
+                        offsetY = offsetY,
+                        redrawTick = liveStrokeTick,
+                        isDrawing = isDrawing,
+                        currentPathPoints = currentPathPoints,
+                        brushSizeDp = brushSizeDpValue,
+                        toolMode = currentToolMode,
+                        brushColor = brushColor,
+                    )
                 }
 
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    tonalElevation = 4.dp,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(16.dp)
-                            .fillMaxWidth(),
-                    ) {
-                        Text(
-                            stringResource(R.string.inpaint_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(bottom = 12.dp),
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(
-                                    ButtonGroupDefaults.ConnectedSpaceBetween,
-                                ),
-                            ) {
-                                ToggleButton(
-                                    checked = currentToolMode == ToolMode.BRUSH,
-                                    onCheckedChange = { if (it) currentToolMode = ToolMode.BRUSH },
-                                    shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                                    contentPadding = PaddingValues(horizontal = 12.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.Brush,
-                                        contentDescription = "Brush Tool",
-                                        modifier = Modifier.size(ToggleButtonDefaults.IconSize),
-                                    )
-                                }
-                                ToggleButton(
-                                    checked = currentToolMode == ToolMode.ERASER,
-                                    onCheckedChange = { if (it) currentToolMode = ToolMode.ERASER },
-                                    shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                                    contentPadding = PaddingValues(horizontal = 12.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.FormatPaint,
-                                        contentDescription = "Eraser Tool",
-                                        modifier = Modifier.size(ToggleButtonDefaults.IconSize),
-                                    )
-                                }
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 8.dp),
-                            ) {
-                                Slider(
-                                    value = brushSizeDpValue,
-                                    onValueChange = { brushSizeDpValue = it },
-                                    valueRange = 5f..50f,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .width(50.dp)
-                                    .padding(start = 4.dp)
-                                    .aspectRatio(1f),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val indicatorSize = with(density) { brushSizeDpValue.dp }
-                                val eraserColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                                val borderColor = MaterialTheme.colorScheme.outlineVariant
-                                // Visible color ring + palette glyph so the swatch
-                                // reads as a button that opens the color picker.
-                                Box(
-                                    modifier = Modifier
-                                        .size(indicatorSize.coerceAtMost(50.dp))
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (currentToolMode == ToolMode.BRUSH) {
-                                                ComposeColor(brushColor)
-                                            } else {
-                                                eraserColor
-                                            },
-                                        )
-                                        .border(
-                                            width = 2.dp,
-                                            color = if (currentToolMode == ToolMode.BRUSH) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                borderColor
-                                            },
-                                            shape = CircleShape,
-                                        )
-                                        .clickable(enabled = currentToolMode == ToolMode.BRUSH) {
-                                            if (currentToolMode == ToolMode.BRUSH) {
-                                                showColorPicker = true
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (currentToolMode == ToolMode.BRUSH) {
-                                        Icon(
-                                            imageVector = Icons.Default.Palette,
-                                            contentDescription = stringResource(R.string.brush_color),
-                                            tint = ComposeColor(contrastTintFor(brushColor)),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(
-                                16.dp,
-                                Alignment.CenterHorizontally,
-                            ),
-                        ) {
-                            Button(
-                                onClick = { undoLastPath() },
-                                enabled = pathHistory.isNotEmpty() && !isLoading,
-                            ) {
-                                Icon(
-                                    Icons.Default.Refresh,
-                                    contentDescription = "Undo",
-                                    modifier = Modifier.size(ButtonDefaults.IconSize),
-                                )
-                                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                                Text(stringResource(R.string.undo))
-                            }
-
-                            Button(
-                                onClick = { redoLastPath() },
-                                enabled = redoStack.isNotEmpty() && !isLoading,
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.Redo,
-                                    contentDescription = "Redo",
-                                    modifier = Modifier.size(ButtonDefaults.IconSize),
-                                )
-                                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                                Text(stringResource(R.string.redo))
-                            }
-                        }
-
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(
-                                8.dp,
-                                Alignment.CenterHorizontally,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = { showClearMaskConfirm = true },
-                                enabled = (pathHistory.isNotEmpty() || maskInverted) && !isLoading,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            ) {
-                                Text(stringResource(R.string.inpaint_clear_action))
-                            }
-                            FilledTonalButton(
-                                onClick = { maskInverted = !maskInverted },
-                                enabled = !isLoading,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            ) {
-                                Text(stringResource(R.string.inpaint_invert))
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    scale = 1f
-                                    offsetX = 0f
-                                    offsetY = 0f
-                                },
-                                enabled = (scale != 1f || offsetX != 0f || offsetY != 0f) &&
-                                    !isLoading,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            ) {
-                                Text(stringResource(R.string.inpaint_reset_view))
-                            }
-                        }
-                    }
-                }
+                InpaintControlsPanel(
+                    toolMode = currentToolMode,
+                    brushSizeDp = brushSizeDpValue,
+                    brushColor = brushColor,
+                    undoEnabled = pathHistory.isNotEmpty() && !isLoading,
+                    redoEnabled = redoStack.isNotEmpty() && !isLoading,
+                    clearEnabled = (pathHistory.isNotEmpty() || maskInverted) && !isLoading,
+                    invertEnabled = !isLoading,
+                    resetViewEnabled = (scale != 1f || offsetX != 0f || offsetY != 0f) && !isLoading,
+                    onToolModeSelect = { currentToolMode = it },
+                    onBrushSizeChange = { brushSizeDpValue = it },
+                    onColorSwatchClick = { showColorPicker = true },
+                    onUndo = { undoLastPath() },
+                    onRedo = { redoLastPath() },
+                    onClearRequest = { showClearMaskConfirm = true },
+                    onToggleInvert = { maskInverted = !maskInverted },
+                    onResetView = {
+                        scale = 1f
+                        offsetX = 0f
+                        offsetY = 0f
+                    },
+                )
             }
 
-            BlockingProgressOverlay(
-                visible = isLoading,
-                scrimAlpha = 0.6f,
-            ) {
-                ContainedLoadingIndicator()
-            }
+            InpaintLoadingOverlay(visible = isLoading)
 
-            if (errorMessage != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-                    ) {
-                        Column(modifier = Modifier.padding(24.dp)) {
-                            Text(
-                                text = stringResource(R.string.error_title),
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = errorMessage ?: stringResource(R.string.unknown_error),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = { errorMessage = null },
-                                modifier = Modifier.align(Alignment.End),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError,
-                                ),
-                            ) {
-                                Text(stringResource(R.string.ok))
-                            }
-                        }
-                    }
-                }
+            errorMessage?.let { message ->
+                InpaintErrorOverlay(
+                    message = message,
+                    onDismiss = { errorMessage = null },
+                )
             }
         }
     }
