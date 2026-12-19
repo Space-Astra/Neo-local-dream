@@ -7,8 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BitmapRegionDecoder
-import android.graphics.ImageDecoder
 import android.graphics.Rect as AndroidRect
 import android.net.Uri
 import android.os.Build
@@ -81,7 +79,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -152,12 +149,16 @@ import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
 import io.github.xororz.localdream.ui.screens.modelrun.PromptReferenceStrip
 import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
 import io.github.xororz.localdream.ui.screens.modelrun.ResultSourceSnapshot
+import io.github.xororz.localdream.ui.screens.modelrun.RunCleanupImageEditStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultOverlays
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowUltrafixDialogs
+import io.github.xororz.localdream.ui.screens.modelrun.RunPromptHostsCropEditor
+import io.github.xororz.localdream.ui.screens.modelrun.RunPromptHostsMaskDrawingEditors
 import io.github.xororz.localdream.ui.screens.modelrun.ShareParamsDialogHost
 import io.github.xororz.localdream.ui.screens.modelrun.ShareParamsStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
+import io.github.xororz.localdream.ui.screens.modelrun.addRunCleanupEditReferences
 import io.github.xororz.localdream.ui.screens.modelrun.canOfferUltrafixAction
 import io.github.xororz.localdream.ui.screens.modelrun.canOfferUpscaleAction
 import io.github.xororz.localdream.ui.screens.modelrun.canStartGeneration
@@ -166,9 +167,14 @@ import io.github.xororz.localdream.ui.screens.modelrun.effectiveBatchCount
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
 import io.github.xororz.localdream.ui.screens.modelrun.fitsUltrafixWindow
 import io.github.xororz.localdream.ui.screens.modelrun.formatGenerationDuration
+import io.github.xororz.localdream.ui.screens.modelrun.handleRunCleanupCropComplete
+import io.github.xororz.localdream.ui.screens.modelrun.handleRunCleanupInpaintComplete
 import io.github.xororz.localdream.ui.screens.modelrun.launchRunFlowUpscale
 import io.github.xororz.localdream.ui.screens.modelrun.readClipboardText
 import io.github.xororz.localdream.ui.screens.modelrun.resolveLiveShareMode
+import io.github.xororz.localdream.ui.screens.modelrun.runCleanupClearImg2imgState
+import io.github.xororz.localdream.ui.screens.modelrun.saveRunCleanupDrawing
+import io.github.xororz.localdream.ui.screens.modelrun.sendRunCleanupBitmapToImg2img
 import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
 import io.github.xororz.localdream.ui.screens.modelrun.toServiceExtras
 import io.github.xororz.localdream.ui.screens.modelrun.ultrafixTileSize
@@ -179,7 +185,6 @@ import io.github.xororz.localdream.utils.saveImage
 import io.github.xororz.localdream.utils.saveImageFromFile
 import java.io.File
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -351,13 +356,15 @@ fun ModelRunScreen(
     }
     var showCustomAspectRatioDialog by remember { mutableStateOf(false) }
     var currentBatchIndex by remember { mutableIntStateOf(0) }
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
-    val editReferenceImages = remember { mutableStateListOf<EditReferenceSelection>() }
-    // Native-edit references are independent of the base image, so they track their
-    // own decode state instead of sharing base64EncodeDone.
-    var editReferencesLoading by remember { mutableStateOf(false) }
-    var showReferenceEditMenu by remember { mutableStateOf(false) }
-    var base64EncodeDone by remember { mutableStateOf(false) }
+    // Prompt image-edit slice: crop, inpaint mask, drawing overlay, native-edit
+    // references and their editor flags live in the holder; `editState` is the
+    // read-only Compose snapshot and every write goes through editFlow.
+    val editFlow = remember(modelId) {
+        RunCleanupImageEditStateHolder<Bitmap, Uri, AndroidRect, EditReferenceSelection, PathData>(
+            referenceUri = { it.uri },
+        )
+    }
+    val editState = editFlow.state
     var returnedSeed by remember { mutableStateOf<Long?>(null) }
     var isRunning by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -597,26 +604,6 @@ fun ModelRunScreen(
         embeddingNames = names
     }
 
-    var showCropScreen by remember { mutableStateOf(false) }
-    var imageUriForCrop by remember { mutableStateOf<Uri?>(null) }
-    var croppedBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    var showInpaintScreen by remember { mutableStateOf(false) }
-    var maskBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var isInpaintMode by remember { mutableStateOf(false) }
-    var savedPathHistory by remember { mutableStateOf<List<PathData>?>(null) }
-    var savedMaskInverted by remember { mutableStateOf(false) }
-    var cropRect by remember { mutableStateOf<AndroidRect?>(null) }
-
-    var showDrawScreen by remember { mutableStateOf(false) }
-    // Transparent edits are also retained for full-image inpaint exports.
-    var drawingOverlayBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    // True only when selectedImageUri points to a real source image from the gallery picker.
-    // False when img2img was seeded from a result/history bitmap (selectedImageUri is a
-    // synthetic tmp.txt path that holds base64, not a decodable image).
-    var hasOriginalImageForStitch by remember { mutableStateOf(false) }
-
     // History-item ids whose bitmaps may be stitched back into the inpaint source
     // (the just-completed inpaint generation plus its upscaled copies), the
     // inpaint snapshot and all result-action dialog flags live in resultFlow.
@@ -659,19 +646,7 @@ fun ModelRunScreen(
     }
 
     fun clearImg2imgState() {
-        selectedImageUri = null
-        editReferenceImages.clear()
-        val refFile = File(context.filesDir, "dit_references.json")
-        scope.launch(Dispatchers.IO) { refFile.delete() }
-        croppedBitmap = null
-        drawingOverlayBitmap = null
-        maskBitmap = null
-        isInpaintMode = false
-        cropRect = null
-        savedPathHistory = null
-        savedMaskInverted = false
-        base64EncodeDone = false
-        hasOriginalImageForStitch = false
+        runCleanupClearImg2imgState(context = context, scope = scope, editFlow = editFlow)
     }
 
     fun saveAllFields() {
@@ -724,247 +699,23 @@ fun ModelRunScreen(
     val onBatchCountsChange: (Float) -> Unit = parameterState::onBatchCountsChange
 
     fun processSelectedImage(uri: Uri) {
-        imageUriForCrop = uri
-        showCropScreen = true
-    }
-
-    @Suppress("UnusedParameter") // base64String from the crop screen is re-derived below
-    fun handleCropComplete(base64String: String, bitmap: Bitmap, rect: AndroidRect) {
-        showCropScreen = false
-        val sourceUri = imageUriForCrop
-        selectedImageUri = sourceUri
-        imageUriForCrop = null
-        hasOriginalImageForStitch = true
-
-        // CropImageScreen reports the exact integer crop rectangle in its
-        // decoded bitmap's coordinate space and crops that region itself.
-        // Re-crop the same rectangle from the full-resolution source through
-        // BitmapRegionDecoder so the uploaded patch keeps the original's detail
-        // (the crop screen decodes a working copy capped at 4096 px on the long
-        // side), and fall back to the supplied bitmap if that region decode
-        // fails. The rectangle is clamped to the original bounds and the clamped
-        // value is saved so stitching later paints to the exact same pixels we
-        // cropped from.
-        scope.launch(Dispatchers.IO) {
-            try {
-                base64EncodeDone = false
-                val aspectTarget =
-                    computeAspectTargetSize(model?.usesFixedCanvas == true, aspectRatio)
-                val targetW = aspectTarget?.first ?: currentWidth
-                val targetH = aspectTarget?.second ?: currentHeight
-
-                var clampedRect = rect
-                val freshCropped: Bitmap? = try {
-                    sourceUri?.let { uri ->
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            @Suppress("DEPRECATION")
-                            val decoder = BitmapRegionDecoder.newInstance(input, false)
-                                ?: throw IllegalStateException(
-                                    "BitmapRegionDecoder.newInstance returned null",
-                                )
-                            try {
-                                val safeLeft = rect.left.coerceAtLeast(0)
-                                val safeTop = rect.top.coerceAtLeast(0)
-                                val safeRight = rect.right.coerceAtMost(decoder.width)
-                                val safeBottom = rect.bottom.coerceAtMost(decoder.height)
-                                if (safeRight > safeLeft && safeBottom > safeTop) {
-                                    val region = snapInpaintCropRect(
-                                        rect = AndroidRect(safeLeft, safeTop, safeRight, safeBottom),
-                                        imageWidth = decoder.width,
-                                        imageHeight = decoder.height,
-                                        tolerance = (2f * context.resources.displayMetrics.density)
-                                            .roundToInt().coerceAtLeast(1),
-                                    )
-                                    clampedRect = region
-                                    decoder.decodeRegion(region, BitmapFactory.Options())
-                                } else {
-                                    null
-                                }
-                            } finally {
-                                decoder.recycle()
-                            }
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.w(
-                        "ModelRunScreen",
-                        "BitmapRegionDecoder failed, falling back to crop bitmap: ${e.message}",
-                    )
-                    null
-                }
-
-                val sourceBitmap = freshCropped ?: bitmap
-
-                val scaled = withContext(Dispatchers.Default) {
-                    if (sourceBitmap.width != targetW || sourceBitmap.height != targetH) {
-                        sourceBitmap.scale(targetW, targetH)
-                    } else {
-                        sourceBitmap
-                    }
-                }
-
-                val needsPad =
-                    scaled.width != currentWidth || scaled.height != currentHeight
-                val payload = if (needsPad) {
-                    bitmapToBase64Png(padBitmapToCanvas(scaled, currentWidth, currentHeight))
-                } else {
-                    bitmapToBase64Png(scaled)
-                }
-
-                withContext(Dispatchers.Main) {
-                    cropRect = clampedRect
-                    croppedBitmap = scaled
-                    drawingOverlayBitmap = null
-                }
-
-                val tmpFile = File(context.filesDir, "tmp.txt")
-                tmpFile.writeText(payload)
-                base64EncodeDone = true
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        context,
-                        msgSaveFailed.format(e.message ?: msgUnknownError),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                    selectedImageUri = null
-                    croppedBitmap = null
-                    drawingOverlayBitmap = null
-                    cropRect = null
-                    hasOriginalImageForStitch = false
-                }
-            }
-        }
-    }
-
-    fun handleInpaintComplete(
-        maskBase64: String,
-        maskBmp: Bitmap,
-        pathHistory: List<PathData>,
-        maskInverted: Boolean,
-    ) {
-        showInpaintScreen = false
-        isInpaintMode = true
-        maskBitmap = maskBmp
-        savedPathHistory = pathHistory
-        savedMaskInverted = maskInverted
-
-        scope.launch(Dispatchers.IO) {
-            try {
-                // The mask comes back at target size (matching the cropped image fed
-                // into InpaintScreen). For SDXL aspect-pad mode we re-encode after
-                // padding to currentWidth x currentHeight so it lines up with the
-                // padded image upload.
-                val needsPad = maskBmp.width != currentWidth || maskBmp.height != currentHeight
-                val payload = if (needsPad) {
-                    bitmapToBase64Png(padBitmapToCanvas(maskBmp, currentWidth, currentHeight))
-                } else {
-                    maskBase64
-                }
-                val maskFile = File(context.filesDir, "mask.txt")
-                maskFile.writeText(payload)
-
-                withContext(Dispatchers.Main) {
-                    base64EncodeDone = true
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        context,
-                        msgSaveFailed.format(e.message ?: msgUnknownError),
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                    isInpaintMode = false
-                    maskBitmap = null
-                    savedPathHistory = null
-                    savedMaskInverted = false
-                }
-            }
-        }
+        editFlow.beginCrop(uri)
     }
 
     fun sendBitmapToImg2img(bitmap: Bitmap) {
-        scope.launch {
-            val ready = try {
-                base64EncodeDone = false
-                val aspectTarget = computeAspectTargetSize(model?.usesFixedCanvas == true, aspectRatio)
-                val targetW = aspectTarget?.first ?: currentWidth
-                val targetH = aspectTarget?.second ?: currentHeight
-
-                // 1) Center-crop+scale the source to (targetW, targetH).
-                // 2) If aspect padding is in effect, pad up to (currentWidth, currentHeight).
-                val resized = withContext(Dispatchers.Default) {
-                    val srcRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
-                    val dstRatio = targetW.toFloat() / targetH.toFloat()
-                    val centerCropped = if (kotlin.math.abs(srcRatio - dstRatio) < 1e-3f) {
-                        bitmap
-                    } else {
-                        val (cropW, cropH) = if (srcRatio > dstRatio) {
-                            Pair((bitmap.height * dstRatio).toInt(), bitmap.height)
-                        } else {
-                            Pair(bitmap.width, (bitmap.width / dstRatio).toInt())
-                        }
-                        val cx = (bitmap.width - cropW) / 2
-                        val cy = (bitmap.height - cropH) / 2
-                        Bitmap.createBitmap(bitmap, cx, cy, cropW, cropH)
-                    }
-                    val scaled =
-                        if (centerCropped.width != targetW || centerCropped.height != targetH) {
-                            centerCropped.scale(targetW, targetH)
-                        } else {
-                            centerCropped.copy(Bitmap.Config.ARGB_8888, false)
-                        }
-                    scaled
-                }
-
-                val displayBitmap = resized
-                val uploadBitmap =
-                    if (resized.width != currentWidth || resized.height != currentHeight) {
-                        padBitmapToCanvas(resized, currentWidth, currentHeight)
-                    } else {
-                        resized
-                    }
-
-                val base64String = withContext(Dispatchers.IO) {
-                    bitmapToBase64Png(uploadBitmap)
-                }
-
-                withContext(Dispatchers.IO) {
-                    File(context.filesDir, "tmp.txt").writeText(base64String)
-                }
-
-                croppedBitmap = displayBitmap
-                drawingOverlayBitmap = null
-                cropRect = AndroidRect(0, 0, displayBitmap.width, displayBitmap.height)
-                selectedImageUri = Uri.fromFile(File(context.filesDir, "tmp.txt"))
-                hasOriginalImageForStitch = false
-                base64EncodeDone = true
-                true
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Toast.makeText(
-                    context,
-                    msgImg2imgFailed.format(e.message ?: msgUnknownError),
-                    Toast.LENGTH_SHORT,
-                ).show()
-                base64EncodeDone = false
-                selectedImageUri = null
-                croppedBitmap = null
-                drawingOverlayBitmap = null
-                cropRect = null
-                hasOriginalImageForStitch = false
-                false
-            }
-
-            if (ready) {
-                try {
-                    pagerState.animateScrollToPage(0)
-                } catch (_: kotlinx.coroutines.CancellationException) {
-                    // Animation interrupted by another scroll — img2img data is already set, ignore
-                }
-            }
-        }
+        sendRunCleanupBitmapToImg2img(
+            context = context,
+            scope = scope,
+            editFlow = editFlow,
+            pagerState = pagerState,
+            bitmap = bitmap,
+            usesFixedCanvas = model?.usesFixedCanvas == true,
+            aspectRatio = aspectRatio,
+            currentWidth = currentWidth,
+            currentHeight = currentHeight,
+            img2imgFailedMessage = msgImg2imgFailed,
+            unknownErrorMessage = msgUnknownError,
+        )
     }
 
     // Runs tiled img2img ("ultrafix") over the currently displayed (upscaled)
@@ -1062,78 +813,28 @@ fun ModelRunScreen(
     // several rounds. There is deliberately no count limit: each reference
     // lengthens the DiT sequence, and how many fit is left to the user.
     fun processEditReferences(uris: List<Uri>) {
-        val existing = editReferenceImages.map { it.uri }.toSet()
-        val selected = uris.distinct().filterNot { it in existing }
-        if (selected.isEmpty() || editReferencesLoading) return
-        scope.launch {
-            editReferencesLoading = true
-            try {
-                val decoded = withContext(Dispatchers.IO) {
-                    selected.map { uri ->
-                        val source = ImageDecoder.createSource(context.contentResolver, uri)
-                        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                            val maxPixels = 1024L * 1024L
-                            val pixels = info.size.width.toLong() * info.size.height
-                            if (pixels > maxPixels) {
-                                val scale = sqrt(maxPixels.toDouble() / pixels)
-                                decoder.setTargetSize(
-                                    (info.size.width * scale).roundToInt().coerceAtLeast(1),
-                                    (info.size.height * scale).roundToInt().coerceAtLeast(1),
-                                )
-                            }
-                        }
-                        EditReferenceSelection(
-                            uri = uri,
-                            bitmap = bitmap,
-                            // Reference conditioning is VAE-encoded rather than
-                            // pasted back pixel-for-pixel, so high-quality JPEG
-                            // keeps the payloads small without visible cost.
-                            base64 = bitmapToBase64Jpeg(bitmap, 95),
-                        )
-                    }
-                }
-                editReferenceImages.addAll(decoded)
-            } catch (e: Exception) {
-                Toast.makeText(
-                    context,
-                    msgSaveFailed.format(e.message ?: msgUnknownError),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            } finally {
-                editReferencesLoading = false
-            }
-        }
-    }
-
-    fun removeEditReference(index: Int) {
-        if (index in editReferenceImages.indices) editReferenceImages.removeAt(index)
-    }
-
-    // Drops only the native-edit base image (and its mask), keeping references.
-    fun clearBaseImageState() {
-        selectedImageUri = null
-        croppedBitmap = null
-        drawingOverlayBitmap = null
-        maskBitmap = null
-        isInpaintMode = false
-        cropRect = null
-        savedPathHistory = null
-        savedMaskInverted = false
-        base64EncodeDone = false
-        hasOriginalImageForStitch = false
+        addRunCleanupEditReferences(
+            context = context,
+            scope = scope,
+            editFlow = editFlow,
+            uris = uris,
+            saveFailedMessage = msgSaveFailed,
+            unknownErrorMessage = msgUnknownError,
+        )
     }
 
     // A DiT base image is cropped to the exact output size, so any size change
     // (sliders, imported params, restored preferences) invalidates it and its
     // mask; the user has to crop again. References have no size tie and stay.
     LaunchedEffect(currentWidth, currentHeight) {
-        val base = croppedBitmap
-        if (model?.isDit == true && base != null &&
-            (base.width != currentWidth || base.height != currentHeight)
-        ) {
-            clearBaseImageState()
-        }
+        val base = editState.croppedBitmap
+        editFlow.clearBaseImageIfCanvasChanged(
+            isDit = model?.isDit == true,
+            baseWidth = base?.width,
+            baseHeight = base?.height,
+            canvasWidth = currentWidth,
+            canvasHeight = currentHeight,
+        )
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -1572,12 +1273,12 @@ fun ModelRunScreen(
                         formatGenerationDuration(System.currentTimeMillis() - startTime)
                     }
                     val snapshot = ResultSourceSnapshot<Bitmap, Uri, AndroidRect>(
-                        isInpaintMode = isInpaintMode,
-                        selectedImageUri = selectedImageUri,
-                        cropRect = cropRect,
-                        maskBitmap = if (isInpaintMode) maskBitmap else null,
-                        drawingOverlayBitmap = drawingOverlayBitmap,
-                        hasOriginalImage = hasOriginalImageForStitch,
+                        isInpaintMode = editState.isInpaintMode,
+                        selectedImageUri = editState.selectedImageUri,
+                        cropRect = editState.cropRect,
+                        maskBitmap = if (editState.isInpaintMode) editState.maskBitmap else null,
+                        drawingOverlayBitmap = editState.drawingOverlayBitmap,
+                        hasOriginalImage = editState.hasOriginalImageForStitch,
                     )
                     val newParams = resultFlow.onGenerationCompleted(
                         bitmap = state.bitmap,
@@ -1589,7 +1290,7 @@ fun ModelRunScreen(
                         runOnCpu = model?.runOnCpu ?: false,
                         modelId = modelId,
                         supportsReferenceEditing = supportsReferenceEditing,
-                        hasEditReferences = editReferenceImages.isNotEmpty(),
+                        hasEditReferences = editState.hasEditReferences,
                         snapshot = snapshot,
                     )
                     val wasUltrafix = newParams.mode == GenerationMode.ULTRAFIX
@@ -1895,7 +1596,7 @@ fun ModelRunScreen(
                                         TextButton(
                                             onClick = {
                                                 if (supportsReferenceEditing) {
-                                                    showReferenceEditMenu = true
+                                                    editFlow.openReferenceEditMenu()
                                                 } else {
                                                     onSelectImageClick()
                                                 }
@@ -1921,8 +1622,8 @@ fun ModelRunScreen(
                                             )
                                         }
                                         DropdownMenu(
-                                            expanded = showReferenceEditMenu,
-                                            onDismissRequest = { showReferenceEditMenu = false },
+                                            expanded = editState.showReferenceEditMenu,
+                                            onDismissRequest = editFlow::dismissReferenceEditMenu,
                                         ) {
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.flux_base_image)) },
@@ -1930,7 +1631,7 @@ fun ModelRunScreen(
                                                     Icon(Icons.Default.Image, contentDescription = null)
                                                 },
                                                 onClick = {
-                                                    showReferenceEditMenu = false
+                                                    editFlow.dismissReferenceEditMenu()
                                                     onSelectImageClick()
                                                 },
                                             )
@@ -1944,9 +1645,9 @@ fun ModelRunScreen(
                                                         contentDescription = null,
                                                     )
                                                 },
-                                                enabled = !editReferencesLoading,
+                                                enabled = editState.canAddReferences,
                                                 onClick = {
-                                                    showReferenceEditMenu = false
+                                                    editFlow.dismissReferenceEditMenu()
                                                     onAddEditReferencesClick()
                                                 },
                                             )
@@ -2038,9 +1739,9 @@ fun ModelRunScreen(
                                             modelId = modelId,
                                             mode = resolveLiveShareMode(
                                                 supportsReferenceEditing = supportsReferenceEditing,
-                                                hasBaseImage = selectedImageUri != null,
-                                                hasEditReferences = editReferenceImages.isNotEmpty(),
-                                                isInpaintMode = isInpaintMode,
+                                                hasBaseImage = editState.hasSelectedImage,
+                                                hasEditReferences = editState.hasEditReferences,
+                                                isInpaintMode = editState.isInpaintMode,
                                             ),
                                             steps = steps.toInt(),
                                             cfg = cfg,
@@ -2156,7 +1857,7 @@ fun ModelRunScreen(
                                     // removals rewriting the scratch file.
                                     val editReferencePayloads =
                                         if (supportsReferenceEditing) {
-                                            editReferenceImages.map { it.base64 }
+                                            editState.references.map { it.base64 }
                                         } else {
                                             emptyList()
                                         }
@@ -2224,9 +1925,8 @@ fun ModelRunScreen(
                                                 scheduler = scheduler,
                                                 aspectRatio = aspectRatio,
                                                 hasReferenceImages = hasReferenceImages,
-                                                hasImage = selectedImageUri != null &&
-                                                    base64EncodeDone,
-                                                hasMask = isInpaintMode && maskBitmap != null,
+                                                hasImage = editState.canUploadBaseImage,
+                                                hasMask = editState.hasActiveMask,
                                             )
                                         },
                                         onBatchStart = { batchNumber ->
@@ -2267,8 +1967,8 @@ fun ModelRunScreen(
                                 isUltrafixPreparing = resultState.isUltrafixPreparing,
                                 backendReady = backendReady,
                                 isCheckingBackend = isCheckingBackend,
-                                hasPendingImage = selectedImageUri != null,
-                                imageEncodeDone = base64EncodeDone,
+                                hasPendingImage = editState.hasSelectedImage,
+                                imageEncodeDone = editState.base64EncodeDone,
                             ),
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.medium,
@@ -2322,28 +2022,25 @@ fun ModelRunScreen(
                 onStop = { interruptGeneration() },
             )
             PromptReferenceStrip(
-                visible = (selectedImageUri != null && base64EncodeDone) ||
-                    editReferenceImages.isNotEmpty() || editReferencesLoading,
-                selectedImageUri = selectedImageUri,
-                croppedBitmap = croppedBitmap,
-                maskBitmap = maskBitmap,
-                isInpaintMode = isInpaintMode,
+                visible = editState.isReferenceStripVisible,
+                selectedImageUri = editState.selectedImageUri,
+                croppedBitmap = editState.croppedBitmap,
+                maskBitmap = editState.maskBitmap,
+                isInpaintMode = editState.isInpaintMode,
                 supportsReferenceEditing = supportsReferenceEditing,
                 isRunning = isRunning,
-                references = editReferenceImages,
-                referencesLoading = editReferencesLoading,
+                references = editState.references,
+                referencesLoading = editState.referencesLoading,
                 onRemoveBaseImage = {
                     if (supportsReferenceEditing) {
-                        clearBaseImageState()
+                        editFlow.clearBaseImage()
                     } else {
                         clearImg2imgState()
                     }
                 },
-                onDrawClick = { showDrawScreen = true },
+                onDrawClick = { editFlow.openDrawEditor() },
                 onCreateMaskClick = {
-                    if (croppedBitmap != null) {
-                        showInpaintScreen = true
-                    } else {
+                    if (!editFlow.openInpaintEditor()) {
                         Toast.makeText(
                             context,
                             msgPleaseCropFirst,
@@ -2352,17 +2049,10 @@ fun ModelRunScreen(
                     }
                 },
                 onEditMaskClick = {
-                    if (croppedBitmap != null && maskBitmap != null) {
-                        showInpaintScreen = true
-                    }
+                    editFlow.openInpaintEditor(requireExistingMask = true)
                 },
-                onClearMask = {
-                    maskBitmap = null
-                    isInpaintMode = false
-                    savedPathHistory = null
-                    savedMaskInverted = false
-                },
-                onRemoveReference = { index -> removeEditReference(index) },
+                onClearMask = editFlow::clearMask,
+                onRemoveReference = editFlow::removeReferenceAt,
                 onAddReferencesClick = { onAddEditReferencesClick() },
             )
         }
@@ -2618,64 +2308,68 @@ fun ModelRunScreen(
                 }
             }
         }
-        if (showCropScreen && imageUriForCrop != null) {
-            val aspectTarget = computeAspectTargetSize(model?.usesFixedCanvas == true, aspectRatio)
-            val cropW = aspectTarget?.first ?: currentWidth
-            val cropH = aspectTarget?.second ?: currentHeight
-            CropImageScreen(
-                imageUri = imageUriForCrop!!,
-                width = cropW,
-                height = cropH,
-                onCropComplete = { base64String, bitmap, rect ->
-                    handleCropComplete(base64String, bitmap, rect)
-                },
-                onCancel = {
-                    showCropScreen = false
-                    imageUriForCrop = null
-                    selectedImageUri = null
-                    hasOriginalImageForStitch = false
-                },
-            )
-        }
-        if (showInpaintScreen && croppedBitmap != null) {
-            InpaintScreen(
-                originalBitmap = croppedBitmap!!,
-                existingMaskBitmap = if (isInpaintMode) maskBitmap else null,
-                existingPathHistory = savedPathHistory,
-                existingMaskInverted = if (isInpaintMode) savedMaskInverted else false,
-                onInpaintComplete = { maskBase64, originalBitmap, maskBitmap, pathHistory, maskInverted ->
-                    handleInpaintComplete(maskBase64, maskBitmap, pathHistory, maskInverted)
-                },
-                onCancel = {
-                    showInpaintScreen = false
-                },
-            )
-        }
-        if (showDrawScreen && croppedBitmap != null) {
-            DrawScreen(
-                originalBitmap = croppedBitmap!!,
-                onDrawingSaved = { sketchedBitmap, drawing ->
-                    val previousDrawing = drawingOverlayBitmap
-                    val combinedDrawing = withContext(Dispatchers.Default) {
-                        mergeDrawingLayers(previousDrawing, drawing)
-                    }
-                    withContext(Dispatchers.IO) {
-                        // Match the upload canvas used by cropping and by the inpaint mask.
-                        val upload = padBitmapToCanvas(sketchedBitmap, currentWidth, currentHeight)
-                        val payload = bitmapToBase64Png(upload)
-                        File(context.filesDir, "tmp.txt").writeText(payload)
-                        if (upload !== sketchedBitmap) upload.recycle()
-                    }
-                    croppedBitmap = sketchedBitmap
-                    drawingOverlayBitmap = combinedDrawing
-                    showDrawScreen = false
-                },
-                onNavigateBack = {
-                    showDrawScreen = false
-                },
-            )
-        }
+        RunPromptHostsCropEditor(
+            visible = editState.showCropScreen,
+            imageUri = editState.imageUriForCrop,
+            usesFixedCanvas = model?.usesFixedCanvas == true,
+            aspectRatio = aspectRatio,
+            currentWidth = currentWidth,
+            currentHeight = currentHeight,
+            onCropComplete = { bitmap, rect ->
+                handleRunCleanupCropComplete(
+                    context = context,
+                    scope = scope,
+                    editFlow = editFlow,
+                    bitmap = bitmap,
+                    rect = rect,
+                    usesFixedCanvas = model?.usesFixedCanvas == true,
+                    aspectRatio = aspectRatio,
+                    currentWidth = currentWidth,
+                    currentHeight = currentHeight,
+                    saveFailedMessage = msgSaveFailed,
+                    unknownErrorMessage = msgUnknownError,
+                )
+            },
+            onCancel = editFlow::cancelCrop,
+        )
+        RunPromptHostsMaskDrawingEditors(
+            croppedBitmap = editState.croppedBitmap,
+            maskBitmap = editState.maskBitmap,
+            isInpaintMode = editState.isInpaintMode,
+            savedPathHistory = editState.savedPathHistory,
+            savedMaskInverted = editState.savedMaskInverted,
+            showInpaintScreen = editState.showInpaintScreen,
+            showDrawScreen = editState.showDrawScreen,
+            onInpaintComplete = { maskBase64, maskBmp, pathHistory, maskInverted ->
+                handleRunCleanupInpaintComplete(
+                    context = context,
+                    scope = scope,
+                    editFlow = editFlow,
+                    maskBase64 = maskBase64,
+                    maskBmp = maskBmp,
+                    pathHistory = pathHistory,
+                    maskInverted = maskInverted,
+                    currentWidth = currentWidth,
+                    currentHeight = currentHeight,
+                    saveFailedMessage = msgSaveFailed,
+                    unknownErrorMessage = msgUnknownError,
+                )
+            },
+            onInpaintCancel = editFlow::cancelInpaintEditor,
+            onDrawingSaved = { sketchedBitmap, drawing ->
+                saveRunCleanupDrawing(
+                    context = context,
+                    editFlow = editFlow,
+                    sketchedBitmap = sketchedBitmap,
+                    drawing = drawing,
+                    currentWidth = currentWidth,
+                    currentHeight = currentHeight,
+                )
+            },
+            onDrawCancel = editFlow::cancelDrawEditor,
+        )
     }
+
     RunFlowResultOverlays(
         reportVisible = resultState.showReportDialog,
         parametersVisible = resultState.showParametersDialog,
