@@ -3,14 +3,12 @@ package io.github.xororz.localdream.ui.screens
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect as AndroidRect
 import android.net.Uri
 import android.os.Build
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -76,9 +74,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -95,15 +90,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.scale
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
 import androidx.paging.compose.collectAsLazyPagingItems
 import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.data.GenerationDefaults
-import io.github.xororz.localdream.data.GenerationMode
 import io.github.xororz.localdream.data.GenerationPreferences
 import io.github.xororz.localdream.data.HistoryFilter
 import io.github.xororz.localdream.data.HistoryItem
@@ -129,13 +120,10 @@ import io.github.xororz.localdream.ui.screens.modelrun.BatchDeleteConfirmDialog
 import io.github.xororz.localdream.ui.screens.modelrun.BatchSaveConfirmDialog
 import io.github.xororz.localdream.ui.screens.modelrun.EditReferenceSelection
 import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
-import io.github.xororz.localdream.ui.screens.modelrun.GenerationBatchRequest
-import io.github.xororz.localdream.ui.screens.modelrun.GenerationBatchRunner
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationErrorBanner
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterState
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressCard
-import io.github.xororz.localdream.ui.screens.modelrun.GenerationProgressUiState
 import io.github.xororz.localdream.ui.screens.modelrun.HistoryDeleteConfirmDialog
 import io.github.xororz.localdream.ui.screens.modelrun.HistoryDetailOverlay
 import io.github.xororz.localdream.ui.screens.modelrun.HistoryParametersDialog
@@ -148,11 +136,14 @@ import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
 import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
 import io.github.xororz.localdream.ui.screens.modelrun.PromptReferenceStrip
 import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
-import io.github.xororz.localdream.ui.screens.modelrun.ResultSourceSnapshot
 import io.github.xororz.localdream.ui.screens.modelrun.RunCleanupImageEditStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultOverlays
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowUltrafixDialogs
+import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationCoordinator
+import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationEffectsHost
+import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationInterruptDialogHost
+import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunPromptHostsCropEditor
 import io.github.xororz.localdream.ui.screens.modelrun.RunPromptHostsMaskDrawingEditors
 import io.github.xororz.localdream.ui.screens.modelrun.ShareParamsDialogHost
@@ -163,12 +154,11 @@ import io.github.xororz.localdream.ui.screens.modelrun.canOfferUltrafixAction
 import io.github.xororz.localdream.ui.screens.modelrun.canOfferUpscaleAction
 import io.github.xororz.localdream.ui.screens.modelrun.canStartGeneration
 import io.github.xororz.localdream.ui.screens.modelrun.clearPrimaryClipboard
-import io.github.xororz.localdream.ui.screens.modelrun.effectiveBatchCount
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
 import io.github.xororz.localdream.ui.screens.modelrun.fitsUltrafixWindow
-import io.github.xororz.localdream.ui.screens.modelrun.formatGenerationDuration
 import io.github.xororz.localdream.ui.screens.modelrun.handleRunCleanupCropComplete
 import io.github.xororz.localdream.ui.screens.modelrun.handleRunCleanupInpaintComplete
+import io.github.xororz.localdream.ui.screens.modelrun.initialGenerationTemplate
 import io.github.xororz.localdream.ui.screens.modelrun.launchRunFlowUpscale
 import io.github.xororz.localdream.ui.screens.modelrun.readClipboardText
 import io.github.xororz.localdream.ui.screens.modelrun.resolveLiveShareMode
@@ -176,7 +166,7 @@ import io.github.xororz.localdream.ui.screens.modelrun.runCleanupClearImg2imgSta
 import io.github.xororz.localdream.ui.screens.modelrun.saveRunCleanupDrawing
 import io.github.xororz.localdream.ui.screens.modelrun.sendRunCleanupBitmapToImg2img
 import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
-import io.github.xororz.localdream.ui.screens.modelrun.toServiceExtras
+import io.github.xororz.localdream.ui.screens.modelrun.toProgressUiState
 import io.github.xororz.localdream.ui.screens.modelrun.ultrafixTileSize
 import io.github.xororz.localdream.ui.theme.Motion
 import io.github.xororz.localdream.utils.LogCapture
@@ -186,14 +176,10 @@ import io.github.xororz.localdream.utils.saveImageFromFile
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
 
 @SuppressLint("DefaultLocale")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -213,7 +199,6 @@ fun ModelRunScreen(
     val scope = rememberCoroutineScope()
     val generationPreferences = remember { GenerationPreferences(context) }
     val coroutineScope = rememberCoroutineScope()
-    val lifecycleOwner = LocalLifecycleOwner.current
     val modelRepository = remember { ModelRepository.getInstance(context) }
     val remoteRepository = remember { RemoteRepository.getInstance(context) }
     // Control client for the host device; null in local mode. The generation
@@ -293,7 +278,6 @@ fun ModelRunScreen(
 
     var showResetConfirmDialog by remember { mutableStateOf(false) }
     var showOpenCLWarningDialog by remember { mutableStateOf(false) }
-    var showInterruptDialog by remember { mutableStateOf(false) }
 
     // Result/output state and result-action dialogs live in the holder; the
     // snapshot below is read-only Compose state for the screen body.
@@ -301,6 +285,28 @@ fun ModelRunScreen(
         RunFlowResultStateHolder<Bitmap, Uri, AndroidRect>(modelId)
     }
     val resultState = resultFlow.state
+
+    // Generation execution state (progress, backend readiness, batch position,
+    // returned seed, recorded template) lives in its holder; the aliases below
+    // are read-only Compose snapshots and every write goes through the flow.
+    val generationFlow = remember(modelId) {
+        RunGenerationStateHolder(
+            initialTemplate = initialGenerationTemplate(
+                usesFixedCanvas = model?.usesFixedCanvas == true,
+                runOnCpu = model?.runOnCpu == true,
+                isDit = model?.isDit == true,
+            ),
+        )
+    }
+    val generationState = generationFlow.state
+    val isRunning = generationState.isRunning
+    val errorMessage = generationState.errorMessage
+    val isCheckingBackend = generationState.isCheckingBackend
+    val backendReady = generationState.backendReady
+    val returnedSeed = generationState.returnedSeed
+    val backendRestartTrigger = generationState.backendRestartTrigger
+    val hasInitialized = generationState.hasInitialized
+    val showInterruptDialog = generationState.isInterruptDialogVisible
 
     // History state
     var historyFilter by remember(modelId) {
@@ -331,31 +337,7 @@ fun ModelRunScreen(
         generationPreferences.observeShareClearClipboardOnImport()
     }.collectAsState(initial = true)
 
-    var generationParamsTmp by remember {
-        mutableStateOf(
-            GenerationParameters(
-                steps = 0,
-                cfg = 0f,
-                seed = 0,
-                prompt = "",
-                negativePrompt = "",
-                generationTime = "",
-                width = defaultGenerationSize(
-                    model?.usesFixedCanvas == true,
-                    model?.runOnCpu == true,
-                    model?.isDit == true,
-                ),
-                height = defaultGenerationSize(
-                    model?.usesFixedCanvas == true,
-                    model?.runOnCpu == true,
-                    model?.isDit == true,
-                ),
-                runOnCpu = model?.runOnCpu ?: false,
-            ),
-        )
-    }
     var showCustomAspectRatioDialog by remember { mutableStateOf(false) }
-    var currentBatchIndex by remember { mutableIntStateOf(0) }
     // Prompt image-edit slice: crop, inpaint mask, drawing overlay, native-edit
     // references and their editor flags live in the holder; `editState` is the
     // read-only Compose snapshot and every write goes through editFlow.
@@ -365,52 +347,14 @@ fun ModelRunScreen(
         )
     }
     val editState = editFlow.state
-    var returnedSeed by remember { mutableStateOf<Long?>(null) }
-    var isRunning by remember { mutableStateOf(false) }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isCheckingBackend by remember { mutableStateOf(true) }
 
-    // True only after a health check succeeded (and reset when a restart
-    // begins). Gates tokenizer calls: "checking finished" alone also covers
-    // the failure case, where firing tokenize requests is pointless.
-    var backendReady by remember { mutableStateOf(false) }
     // Prompt-page quick parameter editor (null = closed).
     var quickEditField by remember { mutableStateOf<QuickParameterField?>(null) }
     val presetRepository = remember { PresetRepository(context) }
     val presets by remember { presetRepository.observePresets() }
         .collectAsState(initial = emptyList())
-    // Wall clock sampled while generating, used to extrapolate remaining time.
-    var progressClockMillis by remember { mutableLongStateOf(0L) }
 
-    LaunchedEffect(Unit) {
-        if (isRemote) {
-            // After process recreation the remote catalog is empty; re-fetch it
-            // from the saved host so the model resolves again.
-            remoteRepository.restore()
-            if (remoteRepository.models.isEmpty()) {
-                remoteRepository.refresh()
-            }
-            if (remoteRepository.models.none { it.id == modelId }) {
-                // Host unreachable or the model is gone from it: drop the
-                // loading overlay so the offline body below is visible.
-                isCheckingBackend = false
-            }
-        }
-    }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
-    var generationStartTime by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(isRunning) {
-        if (!isRunning) {
-            progressClockMillis = 0L
-            return@LaunchedEffect
-        }
-        while (true) {
-            progressClockMillis = System.currentTimeMillis()
-            delay(500)
-        }
-    }
-    var hasInitialized by remember { mutableStateOf(false) }
     // Global-gallery handoff (reproduce / send to img2img) runs at most once.
     var galleryHandoffConsumed by remember { mutableStateOf(false) }
 
@@ -426,7 +370,6 @@ fun ModelRunScreen(
     var availableResolutions by remember { mutableStateOf<List<Resolution>>(emptyList()) }
     var showResolutionChangeDialog by remember { mutableStateOf(false) }
     var pendingResolution by remember { mutableStateOf<Resolution?>(null) }
-    var backendRestartTrigger by remember { mutableIntStateOf(0) }
     var showAdvancedSettings by remember { mutableStateOf(false) }
 
     val preferences = remember {
@@ -562,6 +505,26 @@ fun ModelRunScreen(
     val ultrafixDenoiseSteps by parameterState.ultrafixDenoiseStepsState
     val ultrafixQualityDenoise by parameterState.ultrafixQualityDenoiseState
 
+    // Generation execution coordinator: owns service intents, health polling,
+    // batch/UltraFix jobs and teardown; the holder owns the observable state.
+    val generationCoordinator = remember(modelId) {
+        RunGenerationCoordinator(
+            context = context,
+            scope = scope,
+            isRemote = isRemote,
+            modelId = modelId,
+            generation = generationFlow,
+            resultFlow = resultFlow,
+            editFlow = editFlow,
+            parameters = parameterState,
+            promptField = promptField,
+            negativePromptField = negativePromptField,
+            historyManager = historyManager,
+            pagerState = pagerState,
+            remoteRepository = remoteRepository,
+        )
+    }
+
     // Parameter share/import slice: share source, pending clipboard import,
     // one-shot clipboard probe and share preferences live in the holder.
     val shareParamsHolder = remember(modelId) {
@@ -615,8 +578,6 @@ fun ModelRunScreen(
             ?: flowOf(null)
     }.collectAsState(initial = null)
 
-    var batchGenerationJob: Job? by remember { mutableStateOf(null) }
-
     LaunchedEffect(Unit) {
         parameterState.applyLoadedUltrafixPreferences(
             steps = generationPreferences.observeUltrafixSteps(modelId).first(),
@@ -628,15 +589,6 @@ fun ModelRunScreen(
     val upscalerPreferences =
         remember { context.getSharedPreferences("upscaler_prefs", Context.MODE_PRIVATE) }
 
-    // (effectiveWidth, effectiveHeight) is the size of the visible result.
-    // For SDXL with non-1:1 aspect_ratio it equals the centered target_w/target_h
-    // inside the 1024x1024 generation canvas; otherwise it equals the canvas itself.
-    val effectiveSize = remember(model?.usesFixedCanvas, aspectRatio, currentWidth, currentHeight) {
-        computeAspectTargetSize(model?.usesFixedCanvas == true, aspectRatio)
-            ?: Pair(currentWidth, currentHeight)
-    }
-    val effectiveWidth = effectiveSize.first
-    val effectiveHeight = effectiveSize.second
     val ultrafixReadiness = remember(model?.isSdxl, useImg2img, cfg) {
         evaluateUltrafixReadiness(
             isSdxl = model?.isSdxl == true,
@@ -723,90 +675,10 @@ fun ModelRunScreen(
     // base image goes through its own file so a pending img2img selection in
     // tmp.txt is left untouched.
     fun startUltrafix() {
-        val bmp = resultFlow.state.currentImage ?: return
-        val tileSize = maxOf(currentWidth, currentHeight)
-        val totalSteps = ultrafixSteps.roundToInt()
-        // Derive the strength that makes the backend run exactly the chosen
-        // number of denoise steps (clamped to the total).
-        val ultrafixDenoiseStrength = ultrafixDenoiseStrength(ultrafixDenoiseSteps, totalSteps)
-        // When quality-denoise is on (default), UltraFix runs on neutral quality
-        // tags instead of the prompt-page prompt; off uses the box prompt.
-        val ultrafixPrompt =
-            if (ultrafixQualityDenoise) GenerationDefaults.ULTRAFIX_QUALITY_PROMPT else promptField.text
-        resultFlow.beginUltrafixPreparation()
-        generationParamsTmp = GenerationParameters(
-            steps = totalSteps,
-            cfg = cfg,
-            seed = 0,
-            // Record the prompt UltraFix actually ran with (quality tags when
-            // the toggle is on), so history reflects what produced the result.
-            prompt = ultrafixPrompt,
-            negativePrompt = negativePromptField.text,
-            generationTime = "",
-            width = bmp.width,
-            height = bmp.height,
-            runOnCpu = false,
-            denoiseStrength = ultrafixDenoiseStrength,
-            useOpenCL = false,
-            scheduler = scheduler,
+        generationCoordinator.startUltrafix(
+            backendHost = backendHost,
+            failureMessage = msgUltrafixFailed,
         )
-        batchGenerationJob = coroutineScope.launch {
-            // The progress card lives on the prompt page; bring it into view.
-            try {
-                pagerState.animateScrollToPage(0)
-            } catch (_: kotlinx.coroutines.CancellationException) {
-                // Scroll interrupted by another gesture; the run still starts.
-            }
-            val started = try {
-                withContext(Dispatchers.IO) {
-                    File(context.filesDir, "ultrafix.txt").writeText(bitmapToBase64Jpeg(bmp))
-                }
-                resultFlow.markUltrafixPending()
-                val intent = Intent(context, BackgroundGenerationService::class.java).apply {
-                    putExtra("prompt", ultrafixPrompt)
-                    putExtra("negative_prompt", negativePromptField.text)
-                    putExtra("steps", totalSteps)
-                    putExtra("cfg", cfg)
-                    seed.toLongOrNull()?.let { putExtra("seed", it) }
-                    putExtra("width", bmp.width)
-                    putExtra("height", bmp.height)
-                    putExtra("effective_width", bmp.width)
-                    putExtra("effective_height", bmp.height)
-                    putExtra("denoise_strength", ultrafixDenoiseStrength)
-                    putExtra("scheduler", scheduler)
-                    putExtra("ultrafix", true)
-                    putExtra("ultrafix_tile_size", tileSize)
-                    putExtra("backend_host", backendHost)
-                }
-                context.startForegroundService(intent)
-                true
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                resultFlow.clearPendingUltrafix()
-                Toast.makeText(
-                    context,
-                    msgUltrafixFailed.format(e.message ?: "Unknown error"),
-                    Toast.LENGTH_SHORT,
-                ).show()
-                false
-            } finally {
-                resultFlow.finishUltrafixPreparation()
-            }
-            if (!started) return@launch
-
-            // Same teardown as the batch loop: wait for the terminal state and
-            // the service stop, then clear the running flag so the prompt-page
-            // progress card doesn't linger at 0%.
-            BackgroundGenerationService.generationState.first { state ->
-                state is GenerationState.Complete || state is GenerationState.Error
-            }
-            withTimeoutOrNull(5000L) {
-                BackgroundGenerationService.isServiceRunning.first { !it }
-            }
-            BackgroundGenerationService.resetState()
-            isRunning = false
-        }
     }
 
     // Appends to the current reference set, so references can be picked in
@@ -968,46 +840,8 @@ fun ModelRunScreen(
         }
     }
 
-    fun cleanup() {
-        try {
-            resultFlow.clearResultForCleanup()
-            BackgroundGenerationService.stop(context)
-            if (isRemote) {
-                // Ask the host to unload its backend, mirroring the local
-                // teardown semantics (leaving the screen releases the model).
-                // Scoped to this model id: the host ignores the stop if a
-                // newer selection (e.g. the next screen's model) has landed
-                // first, so a delayed stop can never kill it.
-                remoteRepository.stopHostBackendAsync(modelId)
-            } else {
-                // Use an explicit STOP command instead of stopService(): when the
-                // backend was just started, its Service may not have reached
-                // onCreate yet, and stopService() on a not-yet-running Service is a
-                // no-op that would leak the native process. Routing through
-                // onStartCommand(ACTION_STOP) guarantees the stop is honored after
-                // the pending start, mirroring BackgroundGenerationService.stop().
-                val backendServiceIntent = Intent(context, BackendService::class.java)
-                    .setAction(BackendService.ACTION_STOP)
-                context.startForegroundService(backendServiceIntent)
-            }
-            isRunning = false
-            progress = 0f
-            errorMessage = null
-            currentBatchIndex = 0
-            generationStartTime = null
-            BackgroundGenerationService.resetState()
-            coroutineScope.launch {
-                pagerState.scrollToPage(0)
-            }
-            parameterState.cancelPendingSaveAll()
-            batchGenerationJob?.cancel()
-        } catch (e: Exception) {
-            Log.e("ModelRunScreen", "error", e)
-        }
-    }
-
     fun handleExit() {
-        cleanup()
+        generationCoordinator.cleanup()
         BackgroundGenerationService.clearCompleteState()
         navController.popBackStackIfResumed()
     }
@@ -1015,20 +849,7 @@ fun ModelRunScreen(
     // Stops the in-flight generation (single or batch) but keeps the backend
     // and the screen alive, so the user can immediately generate again.
     fun interruptGeneration() {
-        batchGenerationJob?.cancel()
-        batchGenerationJob = null
-        BackgroundGenerationService.stop(context)
-        BackgroundGenerationService.resetState()
-        resultFlow.onGenerationInterrupted()
-        isRunning = false
-        progress = 0f
-        currentBatchIndex = 0
-        generationStartTime = null
-        Toast.makeText(
-            context,
-            msgGenerationInterrupted,
-            Toast.LENGTH_SHORT,
-        ).show()
+        generationCoordinator.interruptGeneration(msgGenerationInterrupted)
     }
 
     DisposableEffect(modelId) {
@@ -1085,57 +906,7 @@ fun ModelRunScreen(
                 useImg2img = useImg2img,
                 allowedRemoteSizes = allowedRemoteSizes,
             )
-            hasInitialized = true
-        }
-    }
-
-    LaunchedEffect(hasInitialized) {
-        if (hasInitialized) {
-            if (isRemote) {
-                // Ask the host to start (or keep serving) this model, and only
-                // then kick off the health check (via the restart trigger):
-                // polling in parallel could see the host still Ready on a
-                // previous selection.
-                val ok = remoteClient?.selectModel(modelId, currentWidth, currentHeight)
-                    ?: false
-                if (ok) {
-                    backendRestartTrigger++
-                } else {
-                    isCheckingBackend = false
-                    errorMessage = msgRemoteSelectFailed
-                }
-            } else {
-                // Always declare the target; BackendService reconciles idempotently
-                // (reuses a live process for the same model, restarts otherwise).
-                // Reading the shared backendState here to decide would race with the
-                // previous screen's still-pending stop and could skip the start.
-                val intent = Intent(context, BackendService::class.java).apply {
-                    putExtra("modelId", model?.id)
-                    putExtra("backendType", model?.backendType)
-                    putExtra("width", currentWidth)
-                    putExtra("height", currentHeight)
-                    putExtra("use_opencl", useOpenCL)
-                }
-                context.startForegroundService(intent)
-            }
-        }
-    }
-
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_DESTROY -> {
-                    cleanup()
-                }
-
-                else -> {}
-            }
-        }
-
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            cleanup()
+            generationFlow.markInitialized()
         }
     }
 
@@ -1250,127 +1021,38 @@ fun ModelRunScreen(
         }
     }
 
-    LaunchedEffect(serviceState) {
-        when (val state = serviceState) {
-            is GenerationState.Progress -> {
-                if (generationStartTime == null) {
-                    generationStartTime = System.currentTimeMillis()
-                }
-                progress = state.progress
-                isRunning = true
-                resultFlow.onProgressIntermediate(state.intermediateImage)
-            }
-
-            is GenerationState.Complete -> {
-                resultFlow.clearIntermediateImage()
-                withContext(Dispatchers.Main) {
-                    Log.d("ModelRunScreen", "update bitmap")
-
-                    state.seed?.let { returnedSeed = it }
-                    progress = 0f
-
-                    val genTime = generationStartTime?.let { startTime ->
-                        formatGenerationDuration(System.currentTimeMillis() - startTime)
-                    }
-                    val snapshot = ResultSourceSnapshot<Bitmap, Uri, AndroidRect>(
-                        isInpaintMode = editState.isInpaintMode,
-                        selectedImageUri = editState.selectedImageUri,
-                        cropRect = editState.cropRect,
-                        maskBitmap = if (editState.isInpaintMode) editState.maskBitmap else null,
-                        drawingOverlayBitmap = editState.drawingOverlayBitmap,
-                        hasOriginalImage = editState.hasOriginalImageForStitch,
-                    )
-                    val newParams = resultFlow.onGenerationCompleted(
-                        bitmap = state.bitmap,
-                        bitmapWidth = state.bitmap.width,
-                        bitmapHeight = state.bitmap.height,
-                        template = generationParamsTmp,
-                        seed = returnedSeed,
-                        generationTime = genTime,
-                        runOnCpu = model?.runOnCpu ?: false,
-                        modelId = modelId,
-                        supportsReferenceEditing = supportsReferenceEditing,
-                        hasEditReferences = editState.hasEditReferences,
-                        snapshot = snapshot,
-                    )
-                    val wasUltrafix = newParams.mode == GenerationMode.ULTRAFIX
-
-                    // Save to disk and update history list. The saved item's id is
-                    // forwarded to the holder so handleSaveImage can later confirm
-                    // the user is still looking at this generation (and not a
-                    // different history thumbnail).
-                    coroutineScope.launch(Dispatchers.IO) {
-                        val savedItem = historyManager.saveGeneratedImage(
-                            modelId = modelId,
-                            bitmap = state.bitmap,
-                            params = newParams,
-                            mode = newParams.mode,
-                        )
-                        if (savedItem != null) {
-                            withContext(Dispatchers.Main) {
-                                // An ultrafix result is a standalone image, not a
-                                // stitchable inpaint patch.
-                                resultFlow.onGeneratedImagePersisted(
-                                    savedId = savedItem.id,
-                                    wasUltrafix = wasUltrafix,
-                                )
-                            }
-                        }
-                    }
-
-                    Log.d(
-                        "ModelRunScreen",
-                        "params update: ${newParams.steps}, ${newParams.cfg}",
-                    )
-
-                    generationStartTime = null
-
-                    if (pagerState.currentPage == 0 && !showAdvancedSettings) {
-                        try {
-                            pagerState.animateScrollToPage(1)
-                        } finally {
-                            BackgroundGenerationService.markBitmapConsumed()
-                        }
-                    } else {
-                        BackgroundGenerationService.markBitmapConsumed()
-                    }
-                }
-            }
-
-            is GenerationState.Error -> {
-                resultFlow.onGenerationError()
-                errorMessage = state.message
-                isRunning = false
-                progress = 0f
-                generationStartTime = null
-            }
-
-            else -> {
-                isRunning = false
-                progress = 0f
-            }
-        }
-    }
+    RunGenerationEffectsHost(
+        generationFlow = generationFlow,
+        generationState = generationState,
+        coordinator = generationCoordinator,
+        serviceState = serviceState,
+        backendRestartTrigger = backendRestartTrigger,
+        hasInitialized = hasInitialized,
+        supportsReferenceEditing = supportsReferenceEditing,
+        runOnCpu = model?.runOnCpu ?: false,
+        showAdvancedSettings = showAdvancedSettings,
+        remoteClient = remoteClient,
+        model = model,
+        backendFailedMessage = msgBackendFailed,
+        remoteSelectFailedMessage = msgRemoteSelectFailed,
+    )
 
     // Only intercept back while a generation is running: back then offers to
     // interrupt the generation and stays on the screen (a second back exits).
     // In idle state the predictive back gesture can show NavHost's peek of
     // the previous destination.
     if (isRunning) {
-        BackHandler { showInterruptDialog = true }
+        BackHandler { generationFlow.requestInterruptDialog() }
     }
 
-    if (showInterruptDialog) {
-        ModelRunConfirmDialog(
-            title = stringResource(R.string.interrupt_generation),
-            text = stringResource(R.string.interrupt_generation_hint),
-            onConfirm = {
-                showInterruptDialog = false
-                interruptGeneration()
-            },
-            onDismiss = { showInterruptDialog = false },
-        )
-    }
+    RunGenerationInterruptDialogHost(
+        visible = showInterruptDialog,
+        onConfirm = {
+            generationFlow.dismissInterruptDialog()
+            interruptGeneration()
+        },
+        onDismiss = generationFlow::dismissInterruptDialog,
+    )
     if (showOpenCLWarningDialog) {
         ModelRunConfirmDialog(
             title = stringResource(R.string.gpu_runtime_warning_title),
@@ -1421,42 +1103,12 @@ fun ModelRunScreen(
                         resolution.width,
                         resolution.height,
                     )
-                    if (isRemote) {
-                        // The host's BackendService reconciles the new
-                        // resolution into a restart on its own. The health
-                        // check only passes once the host reports the new
-                        // resolution, so triggering it alongside the in-flight
-                        // select is safe.
-                        isCheckingBackend = true
-                        backendReady = false
-                        scope.launch {
-                            val ok = remoteClient?.selectModel(
-                                modelId,
-                                resolution.width,
-                                resolution.height,
-                            ) ?: false
-                            if (!ok) {
-                                isCheckingBackend = false
-                                errorMessage = msgRemoteSelectFailed
-                            }
-                        }
-                        backendRestartTrigger++
-                    } else {
-                        model?.let { m ->
-                            val serviceIntent =
-                                Intent(context, BackendService::class.java).apply {
-                                    action = BackendService.ACTION_RESTART
-                                    putExtra("modelId", modelId)
-                                    putExtra("backendType", m.backendType)
-                                    putExtra("width", resolution.width)
-                                    putExtra("height", resolution.height)
-                                }
-                            context.startForegroundService(serviceIntent)
-                            isCheckingBackend = true
-                            backendReady = false
-                            backendRestartTrigger++
-                        }
-                    }
+                    generationCoordinator.restartBackendForResolution(
+                        resolution = resolution,
+                        model = model,
+                        remoteClient = remoteClient,
+                        remoteSelectFailedMessage = msgRemoteSelectFailed,
+                    )
                 }
                 showResolutionChangeDialog = false
                 pendingResolution = null
@@ -1485,66 +1137,6 @@ fun ModelRunScreen(
             },
             onDismiss = { showResetConfirmDialog = false },
         )
-    }
-
-    // Local mode reads the shared BackendService state; remote mode polls the
-    // host's /status endpoint plus its generation port's /health. Remote Ready
-    // additionally requires the host's (model, width, height) to match this
-    // screen's current config, so a process left over from an older
-    // resolution can never be mistaken for ready.
-    suspend fun awaitBackendReady() {
-        if (isRemote) {
-            val client = remoteClient
-            if (client == null) {
-                isCheckingBackend = false
-                errorMessage = msgBackendFailed
-                return
-            }
-            checkRemoteBackendHealth(
-                client = client,
-                expectedModelId = modelId,
-                expectedWidth = currentWidth,
-                expectedHeight = currentHeight,
-                onHealthy = {
-                    isCheckingBackend = false
-                    backendReady = true
-                },
-                onUnhealthy = {
-                    isCheckingBackend = false
-                    errorMessage = msgBackendFailed
-                },
-            )
-        } else {
-            checkBackendHealth(
-                backendState = BackendService.backendState,
-                servingModelId = BackendService.servingModelId,
-                expectedModelId = modelId,
-                onHealthy = {
-                    isCheckingBackend = false
-                    backendReady = true
-                },
-                onUnhealthy = {
-                    isCheckingBackend = false
-                    errorMessage = msgBackendFailed
-                },
-            )
-        }
-    }
-
-    // Remote mode starts its health check only after /select has been sent
-    // (in the hasInitialized effect); checking in parallel could see the host
-    // still Ready on a previous model and race the switch.
-    LaunchedEffect(Unit) {
-        if (!isRemote) {
-            awaitBackendReady()
-        }
-    }
-
-    LaunchedEffect(backendRestartTrigger) {
-        if (backendRestartTrigger > 0) {
-            delay(500)
-            awaitBackendReady()
-        }
     }
 
     // === Page Composable Functions ===
@@ -1821,144 +1413,12 @@ fun ModelRunScreen(
                         Button(
                             onClick = {
                                 focusManager.clearFocus()
-                                resultFlow.clearPendingUltrafix()
-                                Log.d(
-                                    "ModelRunScreen",
-                                    "start generation",
-                                )
-                                generationParamsTmp = GenerationParameters(
-                                    steps = steps.roundToInt(),
-                                    cfg = cfg,
-                                    seed = 0,
-                                    prompt = promptField.text,
-                                    negativePrompt = negativePromptField.text,
-                                    generationTime = "",
-                                    width = currentWidth,
-                                    height = currentHeight,
+                                generationCoordinator.startBatchGeneration(
+                                    backendHost = backendHost,
+                                    supportsReferenceEditing = supportsReferenceEditing,
+                                    usesFixedCanvas = model?.usesFixedCanvas == true,
                                     runOnCpu = model?.runOnCpu ?: false,
-                                    denoiseStrength = denoiseStrength,
-                                    useOpenCL = useOpenCL,
-                                    scheduler = scheduler,
                                 )
-
-                                Log.d(
-                                    "ModelRunScreen",
-                                    "start generation batch: $batchCounts times",
-                                )
-
-                                // If seed is set, only generate once regardless of batch count
-                                val actualBatchCount = effectiveBatchCount(seed, batchCounts)
-
-                                batchGenerationJob = coroutineScope.launch {
-                                    // Freeze the selected reference set for the
-                                    // whole batch and persist it immediately
-                                    // before the first service request. This
-                                    // also closes races with rapid thumbnail
-                                    // removals rewriting the scratch file.
-                                    val editReferencePayloads =
-                                        if (supportsReferenceEditing) {
-                                            editState.references.map { it.base64 }
-                                        } else {
-                                            emptyList()
-                                        }
-                                    val hasReferenceImages = editReferencePayloads.isNotEmpty()
-                                    if (hasReferenceImages) {
-                                        withContext(Dispatchers.IO) {
-                                            val json = JSONArray()
-                                            editReferencePayloads.forEach { json.put(it) }
-                                            File(context.filesDir, "dit_references.json")
-                                                .writeText(json.toString())
-                                        }
-                                    }
-                                    val runner = GenerationBatchRunner(
-                                        startBatch = { request, index ->
-                                            val batchIntent = Intent(
-                                                context,
-                                                BackgroundGenerationService::class.java,
-                                            ).apply {
-                                                request.toServiceExtras(index, backendHost)
-                                                    .forEach { (key, value) ->
-                                                        when (value) {
-                                                            is Int -> putExtra(key, value)
-                                                            is Long -> putExtra(key, value)
-                                                            is Float -> putExtra(key, value)
-                                                            is Boolean -> putExtra(key, value)
-                                                            is String -> putExtra(key, value)
-                                                            else -> Unit
-                                                        }
-                                                    }
-                                            }
-                                            context.startForegroundService(batchIntent)
-                                        },
-                                        awaitTerminal = {
-                                            BackgroundGenerationService.generationState
-                                                .first { state ->
-                                                    state is GenerationState.Complete ||
-                                                        state is GenerationState.Error
-                                                }
-                                        },
-                                        awaitServiceStopped = {
-                                            withTimeoutOrNull(5000L) {
-                                                BackgroundGenerationService.isServiceRunning
-                                                    .first { !it }
-                                            }
-                                        },
-                                        resetServiceState = {
-                                            BackgroundGenerationService.resetState()
-                                        },
-                                    )
-                                    runner.run(
-                                        count = actualBatchCount,
-                                        requestProvider = {
-                                            GenerationBatchRequest(
-                                                prompt = promptField.text,
-                                                negativePrompt = negativePromptField.text,
-                                                steps = steps.roundToInt(),
-                                                cfg = cfg,
-                                                seed = seed.toLongOrNull(),
-                                                width = currentWidth,
-                                                height = currentHeight,
-                                                effectiveWidth = effectiveWidth,
-                                                effectiveHeight = effectiveHeight,
-                                                denoiseStrength = denoiseStrength,
-                                                useOpenCl = useOpenCL,
-                                                scheduler = scheduler,
-                                                aspectRatio = aspectRatio,
-                                                hasReferenceImages = hasReferenceImages,
-                                                hasImage = editState.canUploadBaseImage,
-                                                hasMask = editState.hasActiveMask,
-                                            )
-                                        },
-                                        onBatchStart = { batchNumber ->
-                                            currentBatchIndex = batchNumber
-                                            // Refresh the recorded params every
-                                            // iteration so edits made during the
-                                            // batch apply to the next image.
-                                            generationParamsTmp = GenerationParameters(
-                                                steps = steps.roundToInt(),
-                                                cfg = cfg,
-                                                seed = 0,
-                                                prompt = promptField.text,
-                                                negativePrompt = negativePromptField.text,
-                                                generationTime = "",
-                                                width = currentWidth,
-                                                height = currentHeight,
-                                                runOnCpu = model?.runOnCpu ?: false,
-                                                denoiseStrength = denoiseStrength,
-                                                useOpenCL = useOpenCL,
-                                                scheduler = scheduler,
-                                            )
-                                        },
-                                        onFinished = {
-                                            currentBatchIndex = 0
-                                            isRunning = false
-                                            Log.d(
-                                                "ModelRunScreen",
-                                                "batch finished or interrupted, isRunning reset",
-                                            )
-                                        },
-                                    )
-                                }
                             },
                             enabled = canStartGeneration(
                                 serviceProgress = serviceState is GenerationState.Progress,
@@ -2007,17 +1467,10 @@ fun ModelRunScreen(
             }
             GenerationErrorBanner(
                 message = errorMessage,
-                onDismiss = { errorMessage = null },
+                onDismiss = generationFlow::dismissError,
             )
             GenerationProgressCard(
-                state = GenerationProgressUiState(
-                    visible = isRunning,
-                    progress = progress,
-                    currentBatchIndex = currentBatchIndex,
-                    batchCount = batchCounts,
-                    startedAtMillis = generationStartTime,
-                    clockMillis = progressClockMillis,
-                ),
+                state = generationState.toProgressUiState(batchCounts),
                 intermediatePreview = resultState.intermediateImage,
                 onStop = { interruptGeneration() },
             )
@@ -2097,7 +1550,7 @@ fun ModelRunScreen(
                     navigationIcon = {
                         IconButton(onClick = {
                             if (isRunning) {
-                                showInterruptDialog = true
+                                generationFlow.requestInterruptDialog()
                             } else {
                                 handleExit()
                             }
