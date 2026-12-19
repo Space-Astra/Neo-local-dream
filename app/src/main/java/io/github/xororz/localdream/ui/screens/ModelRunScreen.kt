@@ -2,7 +2,6 @@ package io.github.xororz.localdream.ui.screens
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -54,7 +53,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -129,12 +127,7 @@ import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.BackgroundGenerationService
 import io.github.xororz.localdream.service.BackgroundGenerationService.GenerationState
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
-import io.github.xororz.localdream.ui.components.GenerationParamsDialog
-import io.github.xororz.localdream.ui.components.ImportParametersDialog
-import io.github.xororz.localdream.ui.components.OverlayIconButton
 import io.github.xororz.localdream.ui.components.ReproduceParametersDialog
-import io.github.xororz.localdream.ui.components.ShareParamsFlow
-import io.github.xororz.localdream.ui.components.ZoomableImageOverlay
 import io.github.xororz.localdream.ui.screens.modelrun.BatchDeleteConfirmDialog
 import io.github.xororz.localdream.ui.screens.modelrun.BatchSaveConfirmDialog
 import io.github.xororz.localdream.ui.screens.modelrun.EditReferenceSelection
@@ -151,33 +144,40 @@ import io.github.xororz.localdream.ui.screens.modelrun.HistoryDetailOverlay
 import io.github.xororz.localdream.ui.screens.modelrun.HistoryParametersDialog
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStore
+import io.github.xororz.localdream.ui.screens.modelrun.ImportSharedParamsDialogHost
 import io.github.xororz.localdream.ui.screens.modelrun.ModelLoadingBanner
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterQuickEditSheet
 import io.github.xororz.localdream.ui.screens.modelrun.ParameterSummaryChips
 import io.github.xororz.localdream.ui.screens.modelrun.PromptPresetRow
 import io.github.xororz.localdream.ui.screens.modelrun.PromptReferenceStrip
 import io.github.xororz.localdream.ui.screens.modelrun.QuickParameterField
+import io.github.xororz.localdream.ui.screens.modelrun.ResultSourceSnapshot
+import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultOverlays
+import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultStateHolder
+import io.github.xororz.localdream.ui.screens.modelrun.RunFlowUltrafixDialogs
+import io.github.xororz.localdream.ui.screens.modelrun.ShareParamsDialogHost
+import io.github.xororz.localdream.ui.screens.modelrun.ShareParamsStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
-import io.github.xororz.localdream.ui.screens.modelrun.UltrafixConfirmDialog
-import io.github.xororz.localdream.ui.screens.modelrun.UltrafixGuidanceDialog
+import io.github.xororz.localdream.ui.screens.modelrun.canOfferUltrafixAction
+import io.github.xororz.localdream.ui.screens.modelrun.canOfferUpscaleAction
 import io.github.xororz.localdream.ui.screens.modelrun.canStartGeneration
+import io.github.xororz.localdream.ui.screens.modelrun.clearPrimaryClipboard
 import io.github.xororz.localdream.ui.screens.modelrun.effectiveBatchCount
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
 import io.github.xororz.localdream.ui.screens.modelrun.fitsUltrafixWindow
+import io.github.xororz.localdream.ui.screens.modelrun.formatGenerationDuration
+import io.github.xororz.localdream.ui.screens.modelrun.launchRunFlowUpscale
+import io.github.xororz.localdream.ui.screens.modelrun.readClipboardText
+import io.github.xororz.localdream.ui.screens.modelrun.resolveLiveShareMode
 import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
 import io.github.xororz.localdream.ui.screens.modelrun.toServiceExtras
 import io.github.xororz.localdream.ui.screens.modelrun.ultrafixTileSize
 import io.github.xororz.localdream.ui.theme.Motion
-import io.github.xororz.localdream.utils.ImportedParams
 import io.github.xororz.localdream.utils.LogCapture
-import io.github.xororz.localdream.utils.ParamShare
 import io.github.xororz.localdream.utils.ParamShareField
-import io.github.xororz.localdream.utils.performUpscale
-import io.github.xororz.localdream.utils.reportImage
 import io.github.xororz.localdream.utils.saveImage
 import io.github.xororz.localdream.utils.saveImageFromFile
 import java.io.File
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
@@ -290,11 +290,12 @@ fun ModelRunScreen(
     var showOpenCLWarningDialog by remember { mutableStateOf(false) }
     var showInterruptDialog by remember { mutableStateOf(false) }
 
-    var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var intermediateBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var imageVersion by remember { mutableIntStateOf(0) }
-    var generationParams by remember { mutableStateOf<GenerationParameters?>(null) }
-    var generationParamsModelId by remember { mutableStateOf(modelId) }
+    // Result/output state and result-action dialogs live in the holder; the
+    // snapshot below is read-only Compose state for the screen body.
+    val resultFlow = remember(modelId) {
+        RunFlowResultStateHolder<Bitmap, Uri, AndroidRect>(modelId)
+    }
+    val resultState = resultFlow.state
 
     // History state
     var historyFilter by remember(modelId) {
@@ -318,11 +319,7 @@ fun ModelRunScreen(
     var showReproduceParamsDialog by remember { mutableStateOf(false) }
     var pendingReproduceParams by remember { mutableStateOf<GenerationParameters?>(null) }
 
-    // Parameter share state
-    var shareSourceParams by remember { mutableStateOf<GenerationParameters?>(null) }
-    var shareSourceModelId by remember { mutableStateOf<String?>(null) }
-    var pendingImport by remember { mutableStateOf<ImportedParams?>(null) }
-    var clipboardImportChecked by remember { mutableStateOf(false) }
+    // Share/import preference flows feed the state holder created below.
     val shareUseBase64 by remember { generationPreferences.observeShareUseBase64() }
         .collectAsState(initial = true)
     val shareClearClipboardOnImport by remember {
@@ -394,7 +391,6 @@ fun ModelRunScreen(
             }
         }
     }
-    var showParametersDialog by remember { mutableStateOf(false) }
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     var generationStartTime by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(isRunning) {
@@ -410,7 +406,6 @@ fun ModelRunScreen(
     var hasInitialized by remember { mutableStateOf(false) }
     // Global-gallery handoff (reproduce / send to img2img) runs at most once.
     var galleryHandoffConsumed by remember { mutableStateOf(false) }
-    var showReportDialog by remember { mutableStateOf(false) }
 
     // The prompt fields live on page 0. When the user swipes to the result or
     // history page the suggestion popup is anchored absolutely and would linger,
@@ -427,7 +422,6 @@ fun ModelRunScreen(
     var backendRestartTrigger by remember { mutableIntStateOf(0) }
     var showAdvancedSettings by remember { mutableStateOf(false) }
 
-    var isPreviewMode by remember { mutableStateOf(false) }
     val preferences = remember {
         context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
     }
@@ -561,6 +555,32 @@ fun ModelRunScreen(
     val ultrafixDenoiseSteps by parameterState.ultrafixDenoiseStepsState
     val ultrafixQualityDenoise by parameterState.ultrafixQualityDenoiseState
 
+    // Parameter share/import slice: share source, pending clipboard import,
+    // one-shot clipboard probe and share preferences live in the holder.
+    val shareParamsHolder = remember(modelId) {
+        ShareParamsStateHolder(
+            scope = scope,
+            persistUseBase64 = { value -> generationPreferences.setShareUseBase64(value) },
+            persistClearClipboardOnImport = { value ->
+                generationPreferences.setShareClearClipboardOnImport(value)
+            },
+            readClipboardText = { readClipboardText(context) },
+            clearClipboardAction = { clearPrimaryClipboard(context) },
+            applyImportedParams = { imported, selectedFields ->
+                parameterState.applyImportedParams(imported, selectedFields)
+            },
+            useBase64Initial = shareUseBase64,
+            clearClipboardOnImportInitial = shareClearClipboardOnImport,
+        )
+    }
+    LaunchedEffect(shareUseBase64, shareClearClipboardOnImport) {
+        shareParamsHolder.syncPreferences(
+            useBase64 = shareUseBase64,
+            clearClipboardOnImport = shareClearClipboardOnImport,
+        )
+    }
+    val shareState = shareParamsHolder.state
+
     LaunchedEffect(promptField.isFocused, negativePromptField.isFocused) {
         if (!promptField.isFocused && !negativePromptField.isFocused) return@LaunchedEffect
         val names = withContext(Dispatchers.IO) {
@@ -591,47 +611,25 @@ fun ModelRunScreen(
     var showDrawScreen by remember { mutableStateOf(false) }
     // Transparent edits are also retained for full-image inpaint exports.
     var drawingOverlayBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var snapshotDrawingOverlayBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     // True only when selectedImageUri points to a real source image from the gallery picker.
     // False when img2img was seeded from a result/history bitmap (selectedImageUri is a
     // synthetic tmp.txt path that holds base64, not a decodable image).
     var hasOriginalImageForStitch by remember { mutableStateOf(false) }
 
-    var snapshotIsInpaintMode by remember { mutableStateOf(false) }
-    var snapshotSelectedImageUri by remember { mutableStateOf<Uri?>(null) }
-    var snapshotCropRect by remember { mutableStateOf<AndroidRect?>(null) }
-    var snapshotMaskBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    var snapshotHasOriginalImage by remember { mutableStateOf(false) }
-    // History-item ids whose bitmaps may be stitched back into the inpaint source:
-    // the just-completed inpaint generation plus any upscaled copies derived from
-    // it. Compared against currentDisplayedHistoryId so saving only stitches when
-    // the bitmap on screen really is one of those (regardless of whether it's the
-    // original Bitmap object or a fresh decode from clicking the thumbnail again).
-    var stitchableHistoryIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    var currentDisplayedHistoryId by remember { mutableStateOf<Long?>(null) }
+    // History-item ids whose bitmaps may be stitched back into the inpaint source
+    // (the just-completed inpaint generation plus its upscaled copies), the
+    // inpaint snapshot and all result-action dialog flags live in resultFlow.
     // Favorite flag of the image currently on the result page, looked up by id
     // so it stays correct even when the row isn't in a loaded history page.
-    val displayedFavorite by remember(currentDisplayedHistoryId) {
-        currentDisplayedHistoryId
+    val displayedFavorite by remember(resultState.currentDisplayedHistoryId) {
+        resultState.currentDisplayedHistoryId
             ?.let { historyManager.observeFavorite(it) }
             ?: flowOf(null)
     }.collectAsState(initial = null)
 
     var batchGenerationJob: Job? by remember { mutableStateOf(null) }
 
-    // Upscaler related states
-    var showUpscalerDialog by remember { mutableStateOf(false) }
-    var isUpscaling by remember { mutableStateOf(false) }
-
-    // Ultrafix (tiled img2img repair of an upscaled image) states.
-    // pendingUltrafix marks the in-flight generation as an ultrafix run so the
-    // completion handler can record the right mode.
-    var showUltrafixConfirmDialog by remember { mutableStateOf(false) }
-    var showUltrafixImportDialog by remember { mutableStateOf(false) }
-    var showUltrafixGuidanceDialog by remember { mutableStateOf(false) }
-    var pendingUltrafix by remember { mutableStateOf(false) }
-    var isUltrafixPreparing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         parameterState.applyLoadedUltrafixPreferences(
             steps = generationPreferences.observeUltrafixSteps(modelId).first(),
@@ -974,7 +972,7 @@ fun ModelRunScreen(
     // base image goes through its own file so a pending img2img selection in
     // tmp.txt is left untouched.
     fun startUltrafix() {
-        val bmp = currentBitmap ?: return
+        val bmp = resultFlow.state.currentImage ?: return
         val tileSize = maxOf(currentWidth, currentHeight)
         val totalSteps = ultrafixSteps.roundToInt()
         // Derive the strength that makes the backend run exactly the chosen
@@ -984,7 +982,7 @@ fun ModelRunScreen(
         // tags instead of the prompt-page prompt; off uses the box prompt.
         val ultrafixPrompt =
             if (ultrafixQualityDenoise) GenerationDefaults.ULTRAFIX_QUALITY_PROMPT else promptField.text
-        isUltrafixPreparing = true
+        resultFlow.beginUltrafixPreparation()
         generationParamsTmp = GenerationParameters(
             steps = totalSteps,
             cfg = cfg,
@@ -1012,7 +1010,7 @@ fun ModelRunScreen(
                 withContext(Dispatchers.IO) {
                     File(context.filesDir, "ultrafix.txt").writeText(bitmapToBase64Jpeg(bmp))
                 }
-                pendingUltrafix = true
+                resultFlow.markUltrafixPending()
                 val intent = Intent(context, BackgroundGenerationService::class.java).apply {
                     putExtra("prompt", ultrafixPrompt)
                     putExtra("negative_prompt", negativePromptField.text)
@@ -1034,7 +1032,7 @@ fun ModelRunScreen(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                pendingUltrafix = false
+                resultFlow.clearPendingUltrafix()
                 Toast.makeText(
                     context,
                     msgUltrafixFailed.format(e.message ?: "Unknown error"),
@@ -1042,7 +1040,7 @@ fun ModelRunScreen(
                 ).show()
                 false
             } finally {
-                isUltrafixPreparing = false
+                resultFlow.finishUltrafixPreparation()
             }
             if (!started) return@launch
 
@@ -1152,31 +1150,6 @@ fun ModelRunScreen(
         ActivityResultContracts.GetMultipleContents(),
     ) { uris -> processEditReferences(uris) }
 
-    // Places an imported (already size-validated and resized) local image
-    // into the result slot as the UltraFix source. Synthetic params: only the
-    // dimensions matter (they drive the size gating); everything else marks
-    // "not generated by this app". The import itself is never written to
-    // history - only the repaired result is.
-    fun applyUltrafixImport(bitmap: Bitmap) {
-        currentBitmap = bitmap
-        generationParams = GenerationParameters(
-            steps = 0,
-            cfg = cfg,
-            seed = null,
-            prompt = "",
-            negativePrompt = "",
-            generationTime = null,
-            width = bitmap.width,
-            height = bitmap.height,
-            runOnCpu = false,
-            mode = GenerationMode.UNKNOWN,
-        )
-        generationParamsModelId = modelId
-        currentDisplayedHistoryId = null
-        stitchableHistoryIds = emptySet()
-        imageVersion++
-    }
-
     val contentPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri ->
@@ -1237,37 +1210,26 @@ fun ModelRunScreen(
             return
         }
 
-        // Only stitch when:
-        //  - the image currently shown is the most recent inpaint generation or an
-        //    upscaled copy of it (matched via history-item id, so clicking another
-        //    thumbnail and back still works while clicks on unrelated thumbnails
-        //    don't stitch), and
-        //  - the source img2img/inpaint image was a real gallery image with a decodable
-        //    URI (not a synthetic tmp.txt from sendBitmapToImg2img).
-        val shouldStitch = snapshotIsInpaintMode &&
-            snapshotCropRect != null &&
-            snapshotSelectedImageUri != null &&
-            snapshotHasOriginalImage &&
-            currentDisplayedHistoryId != null &&
-            currentDisplayedHistoryId in stitchableHistoryIds
+        val snapshot = resultFlow.state.sourceSnapshot
+        val shouldStitch = resultFlow.state.shouldStitchOnSave
 
         coroutineScope.launch {
             if (shouldStitch) {
                 withContext(Dispatchers.IO) {
                     try {
                         val originalBitmap =
-                            context.contentResolver.openInputStream(snapshotSelectedImageUri!!)!!
+                            context.contentResolver.openInputStream(snapshot.selectedImageUri!!)!!
                                 .use { BitmapFactory.decodeStream(it) }
 
                         val mutableOriginal =
                             originalBitmap.copy(Bitmap.Config.ARGB_8888, true)
 
-                        snapshotDrawingOverlayBitmap?.let { drawing ->
-                            drawImageOverlay(mutableOriginal, drawing, snapshotCropRect!!)
+                        snapshot.drawingOverlayBitmap?.let { drawing ->
+                            drawImageOverlay(mutableOriginal, drawing, snapshot.cropRect!!)
                         }
 
-                        val rectW = snapshotCropRect!!.width()
-                        val rectH = snapshotCropRect!!.height()
+                        val rectW = snapshot.cropRect!!.width()
+                        val rectH = snapshot.cropRect!!.height()
                         val resizedPatch = bitmap.scale(rectW, rectH)
 
                         // Feather-blend along the mask instead of pasting the
@@ -1277,9 +1239,9 @@ fun ModelRunScreen(
                         drawInpaintPatch(
                             target = mutableOriginal,
                             patch = resizedPatch,
-                            mask = snapshotMaskBitmap,
-                            left = snapshotCropRect!!.left,
-                            top = snapshotCropRect!!.top,
+                            mask = snapshot.maskBitmap,
+                            left = snapshot.cropRect!!.left,
+                            top = snapshot.cropRect!!.top,
                         )
 
                         saveImage(
@@ -1307,8 +1269,7 @@ fun ModelRunScreen(
 
     fun cleanup() {
         try {
-            currentBitmap = null
-            generationParams = null
+            resultFlow.clearResultForCleanup()
             BackgroundGenerationService.stop(context)
             if (isRemote) {
                 // Ask the host to unload its backend, mirroring the local
@@ -1357,8 +1318,7 @@ fun ModelRunScreen(
         batchGenerationJob = null
         BackgroundGenerationService.stop(context)
         BackgroundGenerationService.resetState()
-        intermediateBitmap = null
-        pendingUltrafix = false
+        resultFlow.onGenerationInterrupted()
         isRunning = false
         progress = 0f
         currentBatchIndex = 0
@@ -1483,17 +1443,18 @@ fun ModelRunScreen(
     // models without any history. Re-checked after the decode so a result
     // that completed meanwhile is never overwritten.
     LaunchedEffect(recentHistory) {
-        if (currentBitmap != null) return@LaunchedEffect
+        if (resultFlow.state.currentImage != null) return@LaunchedEffect
         val item = recentHistory.firstOrNull() ?: return@LaunchedEffect
         val bitmap = withContext(Dispatchers.IO) {
             BitmapFactory.decodeFile(item.imageFile.absolutePath)
         }
-        if (bitmap != null && currentBitmap == null) {
-            currentBitmap = bitmap
-            generationParams = item.params
-            generationParamsModelId = item.modelId
-            currentDisplayedHistoryId = item.id
-            imageVersion++
+        if (bitmap != null && resultFlow.state.currentImage == null) {
+            resultFlow.onHistoryResultShown(
+                bitmap = bitmap,
+                params = item.params,
+                modelId = item.modelId,
+                historyId = item.id,
+            )
         }
     }
 
@@ -1519,7 +1480,7 @@ fun ModelRunScreen(
         // blockers surface the same guidance dialog as the explicit entry.
         if (action == GalleryRunAction.ULTRAFIX) {
             if (!ultrafixReadiness.canRunInline && !ultrafixReadiness.canApplyRecommended) {
-                showUltrafixGuidanceDialog = true
+                resultFlow.openUltrafixGuidanceDialog()
                 return@LaunchedEffect
             }
             if (ultrafixReadiness.canApplyRecommended) {
@@ -1539,11 +1500,17 @@ fun ModelRunScreen(
                 Toast.makeText(context, msgUltrafixPendingMissing, Toast.LENGTH_SHORT).show()
                 return@LaunchedEffect
             }
-            applyUltrafixImport(bitmap)
+            resultFlow.applyUltrafixImport(
+                bitmap = bitmap,
+                bitmapWidth = bitmap.width,
+                bitmapHeight = bitmap.height,
+                cfg = cfg,
+                modelId = modelId,
+            )
             val tile = ultrafixTileSize(currentWidth, currentHeight)
             val fitsWindow = fitsUltrafixWindow(bitmap.width, bitmap.height, tile)
             if (fitsWindow) {
-                showUltrafixConfirmDialog = true
+                resultFlow.openUltrafixConfirmDialog()
             } else {
                 Toast.makeText(context, msgUltrafixTooSmall, Toast.LENGTH_SHORT).show()
             }
@@ -1590,11 +1557,11 @@ fun ModelRunScreen(
                 }
                 progress = state.progress
                 isRunning = true
-                state.intermediateImage?.let { intermediateBitmap = it }
+                resultFlow.onProgressIntermediate(state.intermediateImage)
             }
 
             is GenerationState.Complete -> {
-                intermediateBitmap = null
+                resultFlow.clearIntermediateImage()
                 withContext(Dispatchers.Main) {
                     Log.d("ModelRunScreen", "update bitmap")
 
@@ -1602,102 +1569,57 @@ fun ModelRunScreen(
                     progress = 0f
 
                     val genTime = generationStartTime?.let { startTime ->
-                        val endTime = System.currentTimeMillis()
-                        val duration = endTime - startTime
-                        when {
-                            duration < 1000 -> "${duration}ms"
-
-                            duration < 60000 -> String.format(Locale.US, "%.1fs", duration / 1000.0)
-
-                            else -> String.format(
-                                Locale.US,
-                                "%dm%ds",
-                                duration / 60000,
-                                (duration % 60000) / 1000,
-                            )
-                        }
+                        formatGenerationDuration(System.currentTimeMillis() - startTime)
                     }
-
-                    val wasUltrafix = pendingUltrafix
-                    pendingUltrafix = false
-                    val currentGenerationMode = when {
-                        wasUltrafix -> GenerationMode.ULTRAFIX
-
-                        supportsReferenceEditing && (selectedImageUri != null || editReferenceImages.isNotEmpty()) ->
-                            GenerationMode.EDIT
-
-                        isInpaintMode -> GenerationMode.INPAINT
-
-                        selectedImageUri != null -> GenerationMode.IMG2IMG
-
-                        else -> GenerationMode.TXT2IMG
-                    }
-
-                    val newParams = GenerationParameters(
-                        steps = generationParamsTmp.steps,
-                        cfg = generationParamsTmp.cfg,
-                        seed = returnedSeed,
-                        prompt = generationParamsTmp.prompt,
-                        negativePrompt = generationParamsTmp.negativePrompt,
-                        generationTime = genTime,
-                        // The result bitmap is the source of truth: SDXL crops a
-                        // non-1:1 aspect out of its 1024 canvas, so the requested
-                        // size is not what came back. (This used to read the
-                        // request for runOnCpu models, which was only ever right
-                        // while SD1.5 CPU was the sole CPU format.)
-                        width = state.bitmap.width,
-                        height = state.bitmap.height,
-                        runOnCpu = model?.runOnCpu ?: false,
-                        denoiseStrength = generationParamsTmp.denoiseStrength,
-                        useOpenCL = generationParamsTmp.useOpenCL,
-                        scheduler = generationParamsTmp.scheduler,
-                        mode = currentGenerationMode,
+                    val snapshot = ResultSourceSnapshot<Bitmap, Uri, AndroidRect>(
+                        isInpaintMode = isInpaintMode,
+                        selectedImageUri = selectedImageUri,
+                        cropRect = cropRect,
+                        maskBitmap = if (isInpaintMode) maskBitmap else null,
+                        drawingOverlayBitmap = drawingOverlayBitmap,
+                        hasOriginalImage = hasOriginalImageForStitch,
                     )
+                    val newParams = resultFlow.onGenerationCompleted(
+                        bitmap = state.bitmap,
+                        bitmapWidth = state.bitmap.width,
+                        bitmapHeight = state.bitmap.height,
+                        template = generationParamsTmp,
+                        seed = returnedSeed,
+                        generationTime = genTime,
+                        runOnCpu = model?.runOnCpu ?: false,
+                        modelId = modelId,
+                        supportsReferenceEditing = supportsReferenceEditing,
+                        hasEditReferences = editReferenceImages.isNotEmpty(),
+                        snapshot = snapshot,
+                    )
+                    val wasUltrafix = newParams.mode == GenerationMode.ULTRAFIX
 
                     // Save to disk and update history list. The saved item's id is
-                    // forwarded to both the snapshot and the currently-displayed marker
-                    // so handleSaveImage can later confirm the user is still looking at
-                    // this generation (and not a different history thumbnail).
+                    // forwarded to the holder so handleSaveImage can later confirm
+                    // the user is still looking at this generation (and not a
+                    // different history thumbnail).
                     coroutineScope.launch(Dispatchers.IO) {
                         val savedItem = historyManager.saveGeneratedImage(
                             modelId = modelId,
                             bitmap = state.bitmap,
                             params = newParams,
-                            mode = currentGenerationMode,
+                            mode = newParams.mode,
                         )
                         if (savedItem != null) {
                             withContext(Dispatchers.Main) {
                                 // An ultrafix result is a standalone image, not a
                                 // stitchable inpaint patch.
-                                if (!wasUltrafix) {
-                                    stitchableHistoryIds = setOf(savedItem.id)
-                                }
-                                currentDisplayedHistoryId = savedItem.id
+                                resultFlow.onGeneratedImagePersisted(
+                                    savedId = savedItem.id,
+                                    wasUltrafix = wasUltrafix,
+                                )
                             }
                         }
                     }
 
-                    currentBitmap = state.bitmap
-                    generationParams = newParams
-                    generationParamsModelId = modelId
-                    imageVersion += 1
-
-                    if (!wasUltrafix) {
-                        snapshotIsInpaintMode = isInpaintMode
-                        snapshotSelectedImageUri = selectedImageUri
-                        snapshotCropRect = cropRect
-                        snapshotMaskBitmap = if (isInpaintMode) maskBitmap else null
-                        snapshotDrawingOverlayBitmap = drawingOverlayBitmap
-                        snapshotHasOriginalImage = hasOriginalImageForStitch
-                    }
-                    // stitchableHistoryIds / currentDisplayedHistoryId are set once
-                    // the DB save above resolves.
-                    stitchableHistoryIds = emptySet()
-                    currentDisplayedHistoryId = null
-
                     Log.d(
                         "ModelRunScreen",
-                        "params update: ${generationParams?.steps}, ${generationParams?.cfg}",
+                        "params update: ${newParams.steps}, ${newParams.cfg}",
                     )
 
                     generationStartTime = null
@@ -1715,12 +1637,11 @@ fun ModelRunScreen(
             }
 
             is GenerationState.Error -> {
-                intermediateBitmap = null
+                resultFlow.onGenerationError()
                 errorMessage = state.message
                 isRunning = false
                 progress = 0f
                 generationStartTime = null
-                pendingUltrafix = false
             }
 
             else -> {
@@ -1942,7 +1863,7 @@ fun ModelRunScreen(
         ) {
             ModelLoadingBanner(visible = isCheckingBackend)
             AnimatedVisibility(
-                visible = intermediateBitmap == null,
+                visible = resultState.intermediateImage == null,
                 enter = fadeIn() + expandVertically(expandFrom = Alignment.Top),
                 exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
             ) {
@@ -2104,20 +2025,7 @@ fun ModelRunScreen(
                                     onSeedChange = onSeedChange,
                                     onUseLastSeed = { parameterState.onUseLastSeed(returnedSeed) },
                                     onImportFromClipboard = {
-                                        val clipboard =
-                                            context.getSystemService(
-                                                Context.CLIPBOARD_SERVICE,
-                                            ) as? ClipboardManager
-                                        val raw = clipboard?.primaryClip
-                                            ?.takeIf { it.itemCount > 0 }
-                                            ?.getItemAt(0)
-                                            ?.coerceToText(context)
-                                            ?.toString()
-                                        val imported = ParamShare.tryDecode(raw)
-                                        if (imported != null) {
-                                            pendingImport = imported
-                                            clipboardImportChecked = true
-                                        } else {
+                                        if (!shareParamsHolder.importFromClipboard()) {
                                             Toast.makeText(
                                                 context,
                                                 msgImportNoParams,
@@ -2126,32 +2034,26 @@ fun ModelRunScreen(
                                         }
                                     },
                                     onShare = {
-                                        val currentMode = when {
-                                            supportsReferenceEditing && (selectedImageUri != null || editReferenceImages.isNotEmpty()) ->
-                                                GenerationMode.EDIT
-
-                                            isInpaintMode -> GenerationMode.INPAINT
-
-                                            selectedImageUri != null -> GenerationMode.IMG2IMG
-
-                                            else -> GenerationMode.TXT2IMG
-                                        }
-                                        shareSourceParams = GenerationParameters(
+                                        shareParamsHolder.openLiveShare(
+                                            modelId = modelId,
+                                            mode = resolveLiveShareMode(
+                                                supportsReferenceEditing = supportsReferenceEditing,
+                                                hasBaseImage = selectedImageUri != null,
+                                                hasEditReferences = editReferenceImages.isNotEmpty(),
+                                                isInpaintMode = isInpaintMode,
+                                            ),
                                             steps = steps.toInt(),
                                             cfg = cfg,
-                                            seed = seed.toLongOrNull(),
+                                            seedText = seed,
                                             prompt = promptField.text,
                                             negativePrompt = negativePromptField.text,
-                                            generationTime = null,
                                             width = currentWidth,
                                             height = currentHeight,
                                             runOnCpu = model?.runOnCpu ?: false,
                                             denoiseStrength = denoiseStrength,
                                             useOpenCL = useOpenCL,
                                             scheduler = scheduler,
-                                            mode = currentMode,
                                         )
-                                        shareSourceModelId = modelId
                                     },
                                     onReset = { showResetConfirmDialog = true },
                                     onDismiss = { showAdvancedSettings = false },
@@ -2218,7 +2120,7 @@ fun ModelRunScreen(
                         Button(
                             onClick = {
                                 focusManager.clearFocus()
-                                pendingUltrafix = false
+                                resultFlow.clearPendingUltrafix()
                                 Log.d(
                                     "ModelRunScreen",
                                     "start generation",
@@ -2361,8 +2263,8 @@ fun ModelRunScreen(
                             enabled = canStartGeneration(
                                 serviceProgress = serviceState is GenerationState.Progress,
                                 isRunning = isRunning,
-                                isUpscaling = isUpscaling,
-                                isUltrafixPreparing = isUltrafixPreparing,
+                                isUpscaling = resultState.isUpscaling,
+                                isUltrafixPreparing = resultState.isUltrafixPreparing,
                                 backendReady = backendReady,
                                 isCheckingBackend = isCheckingBackend,
                                 hasPendingImage = selectedImageUri != null,
@@ -2372,7 +2274,8 @@ fun ModelRunScreen(
                             shape = MaterialTheme.shapes.medium,
                         ) {
                             AnimatedContent(
-                                targetState = serviceState is GenerationState.Progress || isUpscaling,
+                                targetState = serviceState is GenerationState.Progress ||
+                                    resultState.isUpscaling,
                                 transitionSpec = {
                                     (
                                         fadeIn(animationSpec = tween(Motion.DurationShort)) + scaleIn(
@@ -2415,7 +2318,7 @@ fun ModelRunScreen(
                     startedAtMillis = generationStartTime,
                     clockMillis = progressClockMillis,
                 ),
-                intermediatePreview = intermediateBitmap,
+                intermediatePreview = resultState.intermediateImage,
                 onStop = { interruptGeneration() },
             )
             PromptReferenceStrip(
@@ -2586,9 +2489,9 @@ fun ModelRunScreen(
                         0 -> PromptPage()
 
                         1 -> ModelRunResultPage(
-                            currentBitmap = currentBitmap,
-                            imageVersion = imageVersion,
-                            generationParams = generationParams,
+                            currentBitmap = resultState.currentImage,
+                            imageVersion = resultState.imageVersion,
+                            generationParams = resultState.generationParams,
                             recentHistory = recentHistory,
                             showReportButton = BuildConfig.FLAVOR == "filter",
                             // Upscaling is only offered for the NPU runtime and resolutions <= 1024.
@@ -2597,10 +2500,13 @@ fun ModelRunScreen(
                             // upscaler; that holds for the host's backend too.
                             // Remote mode additionally needs an upscaler
                             // installed on the host.
-                            showUpscaleButton = !model.runOnCpu &&
-                                (!isRemote || remoteRepository.upscalerPaths.isNotEmpty()) &&
-                                generationParams?.let { maxOf(it.width, it.height) <= 1024 } == true,
-                            upscaleEnabled = !isRunning && !isUpscaling && !isUltrafixPreparing,
+                            showUpscaleButton = canOfferUpscaleAction(
+                                runOnCpu = model.runOnCpu,
+                                isRemote = isRemote,
+                                remoteHasUpscalers = remoteRepository.upscalerPaths.isNotEmpty(),
+                                params = resultState.generationParams,
+                            ),
+                            upscaleEnabled = !isRunning && resultState.resultActionsIdle,
                             // Ultrafix takes over where upscaling stops: SDXL
                             // only (SD1.5 quality was not worth it), restricted
                             // to DMD2-class few-step checkpoints (detected via
@@ -2609,36 +2515,30 @@ fun ModelRunScreen(
                             // ceiling, every UNet/VAE tile fitting inside the
                             // shorter edge, and a backend started with its VAE
                             // encoder (useImg2img).
-                            showUltrafixButton = useImg2img && model.isSdxl &&
-                                cfg == 1f &&
-                                generationParams?.let {
-                                    fitsUltrafixWindow(
-                                        it.width,
-                                        it.height,
-                                        ultrafixTileSize(currentWidth, currentHeight),
-                                    )
-                                } == true,
-                            ultrafixEnabled = !isRunning && !isUpscaling && !isUltrafixPreparing,
+                            showUltrafixButton = canOfferUltrafixAction(
+                                useImg2img = useImg2img,
+                                isSdxl = model.isSdxl,
+                                cfg = cfg,
+                                params = resultState.generationParams,
+                                canvasWidth = currentWidth,
+                                canvasHeight = currentHeight,
+                            ),
+                            ultrafixEnabled = !isRunning && resultState.resultActionsIdle,
                             // Explicit import card on the result tab: open the
                             // import flow when prerequisites hold, otherwise
                             // explain what is missing (and offer a one-tap CFG
                             // fix when that is the only blocker).
-                            ultrafixImportEnabled = !isRunning && !isUpscaling &&
-                                !isUltrafixPreparing,
+                            ultrafixImportEnabled = !isRunning && resultState.resultActionsIdle,
                             onImportUltrafixClick = {
-                                if (ultrafixReadiness.canRunInline) {
-                                    showUltrafixImportDialog = true
-                                } else {
-                                    showUltrafixGuidanceDialog = true
-                                }
+                                resultFlow.onImportUltrafixClick(ultrafixReadiness)
                             },
-                            isFavorite = if (currentDisplayedHistoryId != null) {
+                            isFavorite = if (resultState.currentDisplayedHistoryId != null) {
                                 displayedFavorite
                             } else {
                                 null
                             },
                             onFavoriteClick = {
-                                val id = currentDisplayedHistoryId
+                                val id = resultFlow.state.currentDisplayedHistoryId
                                 val current = displayedFavorite
                                 if (id != null && current != null) {
                                     scope.launch(Dispatchers.IO) {
@@ -2646,9 +2546,9 @@ fun ModelRunScreen(
                                     }
                                 }
                             },
-                            onReportClick = { showReportDialog = true },
-                            onUpscaleClick = { showUpscalerDialog = true },
-                            onUltrafixClick = { showUltrafixConfirmDialog = true },
+                            onReportClick = resultFlow::onReportClick,
+                            onUpscaleClick = resultFlow::openUpscalerDialog,
+                            onUltrafixClick = resultFlow::openUltrafixConfirmDialog,
                             onSaveClick = { bitmap ->
                                 handleSaveImage(
                                     context = context,
@@ -2669,19 +2569,20 @@ fun ModelRunScreen(
                                     },
                                 )
                             },
-                            onPreviewClick = { isPreviewMode = true },
-                            onShowParameters = { showParametersDialog = true },
+                            onPreviewClick = resultFlow::onPreviewClick,
+                            onShowParameters = resultFlow::onShowParametersClick,
                             onHistoryThumbClick = { item ->
                                 scope.launch {
                                     val bitmap = withContext(Dispatchers.IO) {
                                         BitmapFactory.decodeFile(item.imageFile.absolutePath)
                                     }
                                     if (bitmap != null) {
-                                        currentBitmap = bitmap
-                                        generationParams = item.params
-                                        generationParamsModelId = item.modelId
-                                        currentDisplayedHistoryId = item.id
-                                        imageVersion++
+                                        resultFlow.onHistoryResultShown(
+                                            bitmap = bitmap,
+                                            params = item.params,
+                                            modelId = item.modelId,
+                                            historyId = item.id,
+                                        )
                                     }
                                 }
                             },
@@ -2775,234 +2676,124 @@ fun ModelRunScreen(
             )
         }
     }
-    if (showReportDialog && currentBitmap != null && generationParams != null) {
-        ModelRunConfirmDialog(
-            title = stringResource(R.string.report),
-            text = stringResource(R.string.report_image_confirm),
-            confirmText = stringResource(R.string.report),
-            dismissText = stringResource(R.string.cancel),
-            destructiveConfirm = true,
-            onConfirm = {
-                showReportDialog = false
-                coroutineScope.launch {
-                    currentBitmap?.let { bitmap ->
-                        reportImage(
-                            bitmap = bitmap,
-                            modelName = model?.name ?: "",
-                            params = generationParams!!,
-                            onSuccess = {
-                                Toast.makeText(
-                                    context,
-                                    msgReportSuccess,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                            onError = {
-                                Toast.makeText(
-                                    context,
-                                    msgReportFailed,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                        )
-                    }
-                }
-            },
-            onDismiss = { showReportDialog = false },
-        )
-    }
+    RunFlowResultOverlays(
+        reportVisible = resultState.showReportDialog,
+        parametersVisible = resultState.showParametersDialog,
+        previewVisible = resultState.isPreviewMode,
+        bitmap = resultState.currentImage,
+        params = resultState.generationParams,
+        paramsModelId = resultState.generationParamsModelId,
+        modelName = model?.name ?: "",
+        useImg2img = useImg2img,
+        reportSuccessMessage = msgReportSuccess,
+        reportFailedMessage = msgReportFailed,
+        onDismissReport = resultFlow::dismissReportDialog,
+        onShareParams = {
+            val current = resultFlow.state
+            current.generationParams?.let { params ->
+                shareParamsHolder.openShare(params, current.generationParamsModelId)
+            }
+        },
+        onSendToImg2img = {
+            val bmp = resultFlow.state.currentImage
+            if (bmp != null) {
+                sendBitmapToImg2img(bmp)
+                resultFlow.dismissParametersDialog()
+            } else {
+                Toast.makeText(
+                    context,
+                    msgNoImageAvailable,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        },
+        onReproduce = {
+            resultFlow.state.generationParams?.let {
+                pendingReproduceParams = it
+                resultFlow.dismissParametersDialog()
+                showReproduceParamsDialog = true
+            }
+        },
+        onDismissParameters = resultFlow::dismissParametersDialog,
+        onDismissPreview = resultFlow::dismissPreview,
+    )
 
-    if (showParametersDialog && generationParams != null) {
-        GenerationParamsDialog(
-            title = stringResource(R.string.params_detail),
-            params = generationParams!!,
-            modelId = generationParamsModelId,
-            showImg2imgButton = useImg2img,
-            onShare = {
-                shareSourceParams = generationParams
-                shareSourceModelId = generationParamsModelId
-            },
-            onSendToImg2img = {
-                val bmp = currentBitmap
-                if (bmp != null) {
-                    sendBitmapToImg2img(bmp)
-                    showParametersDialog = false
-                } else {
-                    Toast.makeText(
-                        context,
-                        msgNoImageAvailable,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            },
-            onReproduce = {
-                generationParams?.let {
-                    pendingReproduceParams = it
-                    showParametersDialog = false
-                    showReproduceParamsDialog = true
-                }
-            },
-            onDismiss = { showParametersDialog = false },
-        )
-    }
-
-    if (isPreviewMode && currentBitmap != null) {
-        ZoomableImageOverlay(
-            bitmap = currentBitmap,
-            onDismiss = { isPreviewMode = false },
-            showScaleIndicator = true,
-            topEndContent = {
-                OverlayIconButton(
-                    icon = Icons.Default.Close,
-                    contentDescription = "close preview",
-                    onClick = { isPreviewMode = false },
-                )
-            },
-        )
-    }
-
-    if (showUltrafixGuidanceDialog) {
-        UltrafixGuidanceDialog(
-            readiness = ultrafixReadiness,
-            currentCfg = cfg,
-            onApplyRecommended = {
-                if (ultrafixReadiness.canApplyRecommended) {
-                    parameterState.onCfgChange(1f)
-                    showUltrafixGuidanceDialog = false
-                    showUltrafixImportDialog = true
-                }
-            },
-            onDismiss = { showUltrafixGuidanceDialog = false },
-        )
-    }
-
-    // Import-and-resize a local image for UltraFix. A confirmed image that
-    // already satisfies the UltraFix window goes straight to the parameter
-    // dialog; a smaller one just lands on the result page, where the visible
-    // upscale button is the natural next step.
-    if (showUltrafixImportDialog) {
-        UltrafixImportDialog(
-            tileSize = ultrafixTileSize(currentWidth, currentHeight),
-            onDismiss = { showUltrafixImportDialog = false },
-            onConfirm = { bitmap ->
-                applyUltrafixImport(bitmap)
-                showUltrafixImportDialog = false
-                if (fitsUltrafixWindow(bitmap.width, bitmap.height, ultrafixTileSize(currentWidth, currentHeight))) {
-                    showUltrafixConfirmDialog = true
-                }
-            },
-        )
-    }
-
-    // Ultrafix parameter confirmation.
-    if (showUltrafixConfirmDialog) {
-        UltrafixConfirmDialog(
-            sourceWidth = currentBitmap?.width ?: 0,
-            sourceHeight = currentBitmap?.height ?: 0,
-            canvasSize = maxOf(currentWidth, currentHeight),
-            ultrafixSteps = ultrafixSteps,
-            ultrafixDenoiseSteps = ultrafixDenoiseSteps,
-            ultrafixQualityDenoise = ultrafixQualityDenoise,
-            promptText = promptField.text,
-            negativePromptText = negativePromptField.text,
-            onStepsChange = parameterState::onUltrafixStepsChange,
-            onDenoiseStepsChange = parameterState::onUltrafixDenoiseStepsChange,
-            onQualityDenoiseChange = parameterState::onUltrafixQualityDenoiseChange,
-            onRestoreDefaults = parameterState::restoreUltrafixDefaults,
-            onConfirm = {
-                showUltrafixConfirmDialog = false
-                startUltrafix()
-            },
-            onDismiss = { showUltrafixConfirmDialog = false },
-        )
-    }
+    RunFlowUltrafixDialogs(
+        readiness = ultrafixReadiness,
+        currentCfg = cfg,
+        showGuidance = resultState.showUltrafixGuidanceDialog,
+        showImport = resultState.showUltrafixImportDialog,
+        showConfirm = resultState.showUltrafixConfirmDialog,
+        sourceBitmap = resultState.currentImage,
+        canvasSize = maxOf(currentWidth, currentHeight),
+        tileSize = ultrafixTileSize(currentWidth, currentHeight),
+        ultrafixSteps = ultrafixSteps,
+        ultrafixDenoiseSteps = ultrafixDenoiseSteps,
+        ultrafixQualityDenoise = ultrafixQualityDenoise,
+        promptText = promptField.text,
+        negativePromptText = negativePromptField.text,
+        onApplyRecommended = {
+            if (resultFlow.applyUltrafixRecommendedCfg(ultrafixReadiness)) {
+                parameterState.onCfgChange(1f)
+            }
+        },
+        onDismissGuidance = resultFlow::dismissUltrafixGuidanceDialog,
+        onDismissImport = resultFlow::dismissUltrafixImportDialog,
+        onImportConfirmed = { bitmap ->
+            resultFlow.confirmUltrafixImport(
+                bitmap = bitmap,
+                bitmapWidth = bitmap.width,
+                bitmapHeight = bitmap.height,
+                cfg = cfg,
+                modelId = modelId,
+                fitsWindow = fitsUltrafixWindow(
+                    bitmap.width,
+                    bitmap.height,
+                    ultrafixTileSize(currentWidth, currentHeight),
+                ),
+            )
+        },
+        onStepsChange = parameterState::onUltrafixStepsChange,
+        onDenoiseStepsChange = parameterState::onUltrafixDenoiseStepsChange,
+        onQualityDenoiseChange = parameterState::onUltrafixQualityDenoiseChange,
+        onRestoreDefaults = parameterState::restoreUltrafixDefaults,
+        onConfirm = {
+            resultFlow.dismissUltrafixConfirmDialog()
+            startUltrafix()
+        },
+        onDismissConfirm = resultFlow::dismissUltrafixConfirmDialog,
+    )
 
     // Upscaler dialog
-    if (showUpscalerDialog) {
+    if (resultState.showUpscalerDialog) {
         UpscalerPickerFlow(
             modelId = modelId,
             upscalerRepository = upscalerRepository,
             upscalerPreferences = upscalerPreferences,
             upscalersOverride = if (isRemote) remoteRepository.remoteUpscalers() else null,
-            onDismiss = { showUpscalerDialog = false },
+            onDismiss = resultFlow::dismissUpscalerDialog,
             onUpscalerConfirmed = { selectedUpscaler, selectedScale ->
-                showUpscalerDialog = false
-
-                // Execute upscale
-                currentBitmap?.let { bitmap ->
-                    // If the source image is stitch-eligible (an inpaint result or
-                    // an upscaled copy of one), its upscaled copy is too.
-                    val sourceIsStitchable =
-                        currentDisplayedHistoryId != null &&
-                            currentDisplayedHistoryId in stitchableHistoryIds
-                    isUpscaling = true
-                    scope.launch {
-                        try {
-                            val upscaledBitmap = performUpscale(
-                                context = context,
-                                bitmap = bitmap,
-                                upscalerId = selectedUpscaler.id,
-                                targetScale = selectedScale,
-                                backendHost = backendHost,
-                                remoteUpscalerPath = if (isRemote) {
-                                    remoteRepository.upscalerPaths[selectedUpscaler.id]
-                                } else {
-                                    null
-                                },
-                            )
-
-                            // Save upscaled image via HistoryManager (DB + JPG file)
-                            generationParams?.let { params ->
-                                scope.launch(Dispatchers.IO) {
-                                    try {
-                                        val updatedParams = params.copy(
-                                            width = upscaledBitmap.width,
-                                            height = upscaledBitmap.height,
-                                        )
-                                        // The displayed image's params carry its
-                                        // generation mode (set on completion and
-                                        // by every history-load path), so the
-                                        // upscaled copy inherits the right one.
-                                        val sourceMode = params.mode
-                                        val saved = historyManager.saveGeneratedImage(
-                                            modelId = modelId,
-                                            bitmap = upscaledBitmap,
-                                            params = updatedParams,
-                                            mode = sourceMode,
-                                            upscalerId = selectedUpscaler.id,
-                                        )
-                                        if (saved != null) {
-                                            withContext(Dispatchers.Main) {
-                                                currentBitmap = upscaledBitmap
-                                                generationParams = updatedParams
-                                                generationParamsModelId = modelId
-                                                currentDisplayedHistoryId = saved.id
-                                                if (sourceIsStitchable) {
-                                                    stitchableHistoryIds =
-                                                        stitchableHistoryIds + saved.id
-                                                }
-                                                imageVersion++
-                                            }
-                                        }
-                                    } catch (e: Exception) {
-                                        Log.e(
-                                            "ModelRunScreen",
-                                            "Failed to save upscaled image",
-                                            e,
-                                        )
-                                    }
-                                }
-                            }
-                        } catch (e: Exception) {
-                            Toast.makeText(
-                                context,
-                                msgUpscaleFailed.format(e.message ?: "Unknown error"),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        } finally {
-                            isUpscaling = false
-                        }
-                    }
+                resultFlow.dismissUpscalerDialog()
+                val current = resultFlow.state
+                current.currentImage?.let { bitmap ->
+                    launchRunFlowUpscale(
+                        context = context,
+                        scope = scope,
+                        bitmap = bitmap,
+                        modelId = modelId,
+                        selectedUpscaler = selectedUpscaler,
+                        selectedScale = selectedScale,
+                        sourceIsStitchable = current.isDisplayedHistoryStitchable,
+                        backendHost = backendHost,
+                        remoteUpscalerPath = if (isRemote) {
+                            remoteRepository.upscalerPaths[selectedUpscaler.id]
+                        } else {
+                            null
+                        },
+                        historyManager = historyManager,
+                        resultFlow = resultFlow,
+                        upscaleFailedMessage = msgUpscaleFailed,
+                    )
                 }
             },
         )
@@ -3028,7 +2819,7 @@ fun ModelRunScreen(
         )
     }
 
-    BlockingProgressOverlay(visible = isUpscaling) {
+    BlockingProgressOverlay(visible = resultState.isUpscaling) {
         ContainedLoadingIndicator()
         Text(
             text = stringResource(R.string.upscaling_image),
@@ -3037,7 +2828,7 @@ fun ModelRunScreen(
         )
     }
 
-    BlockingProgressOverlay(visible = isUltrafixPreparing) {
+    BlockingProgressOverlay(visible = resultState.isUltrafixPreparing) {
         ContainedLoadingIndicator()
         Text(
             text = stringResource(R.string.ultrafix_preparing),
@@ -3070,11 +2861,12 @@ fun ModelRunScreen(
                 BitmapFactory.decodeFile(item.imageFile.absolutePath)
             } ?: fallbackBitmap
             if (fullBmp != null) {
-                currentBitmap = fullBmp
-                generationParams = item.params
-                generationParamsModelId = item.modelId
-                currentDisplayedHistoryId = item.id
-                imageVersion++
+                resultFlow.onHistoryResultShown(
+                    bitmap = fullBmp,
+                    params = item.params,
+                    modelId = item.modelId,
+                    historyId = item.id,
+                )
                 historySession.dismissDetail()
                 onLoaded()
             }
@@ -3087,7 +2879,7 @@ fun ModelRunScreen(
     historyState.visibleDetailItem?.let { item ->
         HistoryDetailOverlay(
             item = item,
-            detailIdle = !isRunning && !isUpscaling && !isUltrafixPreparing,
+            detailIdle = !isRunning && resultState.resultActionsIdle,
             modelRunOnCpu = model?.runOnCpu,
             isRemote = isRemote,
             remoteHasUpscalers = remoteRepository.upscalerPaths.isNotEmpty(),
@@ -3101,12 +2893,12 @@ fun ModelRunScreen(
             onToggleFavorite = { historySession.toggleDetailFavorite() },
             onUpscale = { fallbackBitmap ->
                 loadHistoryDetailIntoResultAndRun(item, fallbackBitmap) {
-                    showUpscalerDialog = true
+                    resultFlow.openUpscalerDialog()
                 }
             },
             onUltrafix = { fallbackBitmap ->
                 loadHistoryDetailIntoResultAndRun(item, fallbackBitmap) {
-                    showUltrafixConfirmDialog = true
+                    resultFlow.openUltrafixConfirmDialog()
                 }
             },
             onSaveToGallery = {
@@ -3143,8 +2935,7 @@ fun ModelRunScreen(
             item = detailItem,
             showImg2imgButton = useImg2img,
             onShare = {
-                shareSourceParams = params
-                shareSourceModelId = detailItem.modelId
+                shareParamsHolder.openShare(params, detailItem.modelId)
             },
             onSendToImg2img = {
                 scope.launch {
@@ -3274,84 +3065,38 @@ fun ModelRunScreen(
     // Detect shared params on the clipboard once the model is ready. Remote
     // mode has no local backend, so readiness is the health check finishing.
     LaunchedEffect(backendState, hasInitialized, isCheckingBackend) {
-        val backendReady = if (isRemote) {
-            !isCheckingBackend && errorMessage == null
-        } else {
-            backendState is BackendService.BackendState.Running
-        }
-        if (!clipboardImportChecked &&
-            hasInitialized &&
-            backendReady
-        ) {
-            clipboardImportChecked = true
-            val clipboard =
-                context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            val raw = clipboard?.primaryClip
-                ?.takeIf { it.itemCount > 0 }
-                ?.getItemAt(0)
-                ?.coerceToText(context)
-                ?.toString()
-            ParamShare.tryDecode(raw)?.let { pendingImport = it }
-        }
-    }
-
-    // Share parameters dialog
-    shareSourceParams?.let { source ->
-        ShareParamsFlow(
-            source = source,
-            modelId = shareSourceModelId,
-            useBase64Initial = shareUseBase64,
-            onUseBase64Changed = { value ->
-                scope.launch { generationPreferences.setShareUseBase64(value) }
-            },
-            onCopied = { clipboardImportChecked = true },
-            onDismiss = {
-                shareSourceParams = null
-                shareSourceModelId = null
-            },
+        shareParamsHolder.probeClipboardIfReady(
+            hasInitialized = hasInitialized,
+            isRemote = isRemote,
+            isCheckingBackend = isCheckingBackend,
+            hasError = errorMessage != null,
+            localBackendRunning = backendState is BackendService.BackendState.Running,
         )
     }
 
+    // Share parameters dialog
+    ShareParamsDialogHost(
+        state = shareState,
+        onUseBase64Changed = shareParamsHolder::onUseBase64Changed,
+        onCopied = shareParamsHolder::onShareCopied,
+        onDismiss = shareParamsHolder::dismissShare,
+    )
+
     // Import shared parameters dialog
-    pendingImport?.let { imported ->
-        val clearClipboardAction = {
-            val clipboard =
-                context.getSystemService(Context.CLIPBOARD_SERVICE)
-                    as? ClipboardManager
-            runCatching {
-                // Build.VERSION_CODES.P is API 28, minSdk = 28, so the legacy
-                // setPrimaryClip(empty) fallback is unreachable.
-                clipboard?.clearPrimaryClip()
-            }
-        }
-        ImportParametersDialog(
-            imported = imported,
-            clearClipboardInitial = shareClearClipboardOnImport,
-            onClearClipboardChanged = { value ->
-                scope.launch {
-                    generationPreferences.setShareClearClipboardOnImport(value)
-                }
-            },
-            onApply = { selectedFields, clearClipboard ->
-                parameterState.applyImportedParams(imported, selectedFields)
-                if (clearClipboard) {
-                    clearClipboardAction()
-                }
-                pendingImport = null
+    ImportSharedParamsDialogHost(
+        state = shareState,
+        onClearClipboardChanged = shareParamsHolder::onClearClipboardOnImportChanged,
+        onApply = { selectedFields, clearClipboard ->
+            shareParamsHolder.applyPendingImport(selectedFields, clearClipboard) {
                 Toast.makeText(
                     context,
                     msgImportApplied,
                     Toast.LENGTH_SHORT,
                 ).show()
-            },
-            onDismiss = { clearClipboard ->
-                if (clearClipboard) {
-                    clearClipboardAction()
-                }
-                pendingImport = null
-            },
-        )
-    }
+            }
+        },
+        onDismiss = shareParamsHolder::dismissPendingImport,
+    )
 }
 
 @Composable
