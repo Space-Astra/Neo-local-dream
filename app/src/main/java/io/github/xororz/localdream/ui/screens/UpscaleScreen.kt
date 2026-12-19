@@ -1,7 +1,6 @@
 package io.github.xororz.localdream.ui.screens
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -9,30 +8,13 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,32 +25,37 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.edit
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
-import io.github.xororz.localdream.data.DownloadProgress
 import io.github.xororz.localdream.data.ModelRepository
 import io.github.xororz.localdream.data.RemoteRepository
 import io.github.xororz.localdream.data.UpscalerRepository
 import io.github.xororz.localdream.navigation.Screen
 import io.github.xororz.localdream.navigation.popBackStackIfResumed
 import io.github.xororz.localdream.remote.RemoteProtocol
-import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.BackgroundGenerationService
-import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
 import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
-import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
-import io.github.xororz.localdream.ui.screens.upscale.CurtainCompareView
+import io.github.xororz.localdream.ui.screens.upscale.UltrafixHandoffDecision
+import io.github.xororz.localdream.ui.screens.upscale.UltrafixModelPickerDialog
+import io.github.xororz.localdream.ui.screens.upscale.UpscaleErrorBanner
+import io.github.xororz.localdream.ui.screens.upscale.UpscaleImageCard
+import io.github.xororz.localdream.ui.screens.upscale.UpscaleResultPane
+import io.github.xororz.localdream.ui.screens.upscale.UpscaleRunDialog
+import io.github.xororz.localdream.ui.screens.upscale.UpscaleViewTransform
+import io.github.xororz.localdream.ui.screens.upscale.applyUpscaleGesture
+import io.github.xororz.localdream.ui.screens.upscale.cleanupUpscaledTempFiles
+import io.github.xororz.localdream.ui.screens.upscale.exceedsUpscaleInputBudget
+import io.github.xororz.localdream.ui.screens.upscale.requestUpscalerStart
+import io.github.xororz.localdream.ui.screens.upscale.requestUpscalerStop
+import io.github.xororz.localdream.ui.screens.upscale.stageUltrafixResult
+import io.github.xororz.localdream.ui.screens.upscale.ultrafixHandoffDecision
 import io.github.xororz.localdream.ui.theme.Motion
-import io.github.xororz.localdream.utils.UPSCALER_NATIVE_SCALE
-import io.github.xororz.localdream.utils.performUpscale
 import io.github.xororz.localdream.utils.saveImage
 import java.io.File
-import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -132,11 +119,6 @@ fun UpscaleScreen(
     val msgImageResolutionTooLarge = stringResource(R.string.image_resolution_too_large)
     val msgFailedToLoadImage = stringResource(R.string.failed_to_load_image)
     val msgImageSaved = stringResource(R.string.image_saved)
-    val msgDownloadDone = stringResource(R.string.download_done)
-    val msgErrorDownloadFailed = stringResource(R.string.error_download_failed)
-    val msgUpscaleFailed = stringResource(R.string.upscale_failed)
-    val msgDownloadModelFirst = stringResource(R.string.download_model_first)
-    val msgBackendFailed = stringResource(R.string.backend_failed)
     val msgUltrafixLocalOnly = stringResource(R.string.ultrafix_local_only)
     val msgUltrafixPickEmpty = stringResource(R.string.ultrafix_pick_model_empty)
     val msgUltrafixHandoffFailed = stringResource(R.string.ultrafix_handoff_failed)
@@ -152,11 +134,13 @@ fun UpscaleScreen(
                     }
 
                     if (bitmap != null) {
-                        val totalPixels = bitmap.width.toLong() * bitmap.height.toLong()
-                        val maxPixels = 2048L * 2048L
-                        val enforceMaxPixels = BuildConfig.FLAVOR == "filter"
-
-                        if (enforceMaxPixels && totalPixels > maxPixels) {
+                        if (
+                            exceedsUpscaleInputBudget(
+                                width = bitmap.width,
+                                height = bitmap.height,
+                                enforceMaxPixels = BuildConfig.FLAVOR == "filter",
+                            )
+                        ) {
                             withContext(Dispatchers.Main) {
                                 errorMessage = msgImageResolutionTooLarge.format(
                                     bitmap.width,
@@ -183,53 +167,10 @@ fun UpscaleScreen(
         }
     }
 
-    // Local upscaler runs through the shared BackendService in its
-    // --upscaler_mode (same lifecycle/reconcile path as host mode), so this
-    // screen never spawns its own process.
-    fun requestUpscalerStart() {
-        val intent = Intent(context, BackendService::class.java).apply {
-            putExtra("modelId", modelId)
-            putExtra("backendType", BackendService.BACKEND_TYPE_UPSCALER)
-            putExtra("width", 512)
-            putExtra("height", 512)
-        }
-        context.startForegroundService(intent)
-    }
-
-    fun requestUpscalerStop() {
-        val intent = Intent(context, BackendService::class.java)
-            .setAction(BackendService.ACTION_STOP)
-        context.startForegroundService(intent)
-    }
-
-    // Waits until BackendService serves this screen's upscaler process and
-    // /health answers (bounded by checkBackendHealth's 60s window).
-    suspend fun awaitLocalUpscalerReady(): Boolean {
-        var healthy = false
-        checkBackendHealth(
-            backendState = BackendService.backendState,
-            servingModelId = BackendService.servingModelId,
-            expectedModelId = modelId,
-            onHealthy = { healthy = true },
-            onUnhealthy = {},
-        )
-        return healthy
-    }
     LaunchedEffect(Unit) {
         modelRepository.ensureLoaded()
         launch(Dispatchers.IO) {
-            try {
-                context.cacheDir.listFiles { file ->
-                    file.name.startsWith("upscaled_temp_") &&
-                        (file.name.endsWith(".jpg") || file.name.endsWith(".png"))
-                }?.forEach { file ->
-                    if (file.delete()) {
-                        Log.d("UpscaleScreen", "Deleted temp file: ${file.name}")
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e("UpscaleScreen", "Failed to clean temp files", e)
-            }
+            cleanupUpscaledTempFiles(context.cacheDir)
         }
         // Preloaded from the global gallery: open with that history image
         // already selected, applying the same pixel-budget check as the picker.
@@ -240,15 +181,17 @@ fun UpscaleScreen(
             }
             if (bitmap == null) {
                 errorMessage = msgFailedToLoadImage.format("")
+            } else if (
+                exceedsUpscaleInputBudget(
+                    width = bitmap.width,
+                    height = bitmap.height,
+                    enforceMaxPixels = BuildConfig.FLAVOR == "filter",
+                )
+            ) {
+                errorMessage = msgImageResolutionTooLarge.format(bitmap.width, bitmap.height)
             } else {
-                val totalPixels = bitmap.width.toLong() * bitmap.height.toLong()
-                val maxPixels = 2048L * 2048L
-                if (BuildConfig.FLAVOR == "filter" && totalPixels > maxPixels) {
-                    errorMessage = msgImageResolutionTooLarge.format(bitmap.width, bitmap.height)
-                } else {
-                    selectedImageUri = Uri.fromFile(file)
-                    selectedBitmap = bitmap
-                }
+                selectedImageUri = Uri.fromFile(file)
+                selectedBitmap = bitmap
             }
         }
         if (isRemote) {
@@ -268,7 +211,7 @@ fun UpscaleScreen(
                 }
             }
         } else {
-            requestUpscalerStart()
+            requestUpscalerStart(context, modelId)
         }
     }
 
@@ -277,7 +220,7 @@ fun UpscaleScreen(
             if (isRemote) {
                 remoteRepository.stopHostBackendAsync(RemoteProtocol.UPSCALER_MODEL_ID)
             } else {
-                requestUpscalerStop()
+                requestUpscalerStop(context)
             }
         }
     }
@@ -309,112 +252,29 @@ fun UpscaleScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ElevatedCard(
+                UpscaleImageCard(
+                    imageUri = selectedImageUri,
+                    bitmap = selectedBitmap,
+                    scale = sharedScale,
+                    offsetX = sharedOffsetX,
+                    offsetY = sharedOffsetY,
+                    onPickImage = { imagePickerLauncher.launch("image/*") },
+                    onClearImage = {
+                        selectedImageUri = null
+                        selectedBitmap = null
+                        sharedScale = 1f
+                        sharedOffsetX = 0f
+                        sharedOffsetY = 0f
+                    },
+                    onTransform = { newScale, newOffsetX, newOffsetY ->
+                        sharedScale = newScale
+                        sharedOffsetX = newOffsetX
+                        sharedOffsetY = newOffsetY
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (selectedImageUri == null) {
-                                    Modifier.clickable { imagePickerLauncher.launch("image/*") }
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (selectedImageUri == null) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(32.dp),
-                            ) {
-                                val iconAlpha = remember { Animatable(0.4f) }
-                                LaunchedEffect(Unit) {
-                                    iconAlpha.animateTo(
-                                        targetValue = 0.8f,
-                                        animationSpec = infiniteRepeatable(
-                                            animation = tween(1200),
-                                            repeatMode = RepeatMode.Reverse,
-                                        ),
-                                    )
-                                }
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = stringResource(R.string.add_image),
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .graphicsLayer { alpha = iconAlpha.value },
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Text(
-                                    stringResource(R.string.click_to_add_image),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        } else {
-                            ZoomableImage(
-                                imageUri = selectedImageUri,
-                                contentDescription = stringResource(R.string.selected_image),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(8.dp),
-                                scale = sharedScale,
-                                offsetX = sharedOffsetX,
-                                offsetY = sharedOffsetY,
-                                onTransform = { newScale, newOffsetX, newOffsetY ->
-                                    sharedScale = newScale
-                                    sharedOffsetX = newOffsetX
-                                    sharedOffsetY = newOffsetY
-                                },
-                                useOriginalSize = true,
-                            )
-                        }
-
-                        if (selectedImageUri != null) {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    selectedImageUri = null
-                                    selectedBitmap = null
-                                    sharedScale = 1f
-                                    sharedOffsetX = 0f
-                                    sharedOffsetY = 0f
-                                },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = stringResource(R.string.clear_image),
-                                )
-                            }
-                        }
-
-                        if (selectedBitmap != null) {
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(12.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Text(
-                                    text = "${selectedBitmap!!.width} × ${selectedBitmap!!.height}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                }
+                )
 
                 val fabEnabled = selectedBitmap != null && !isUpscaling
                 val fabContainerColor by animateColorAsState(
@@ -450,214 +310,80 @@ fun UpscaleScreen(
                     )
                 }
 
-                AnimatedVisibility(
-                    visible = upscaledImageUri != null,
-                    enter = fadeIn(animationSpec = Motion.Fade) +
-                        expandVertically(expandFrom = Alignment.Top, animationSpec = Motion.Expand),
-                    exit = fadeOut(animationSpec = Motion.FadeOut) +
-                        shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = Motion.Shrink),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                ) {
-                    ElevatedCard(
-                        modifier = Modifier.fillMaxSize(),
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            if (compareMode && selectedImageUri != null) {
-                                CurtainCompareView(
-                                    originalUri = selectedImageUri,
-                                    upscaledUri = upscaledImageUri,
-                                    split = compareSplit,
-                                    scale = sharedScale,
-                                    offsetX = sharedOffsetX,
-                                    offsetY = sharedOffsetY,
-                                    onSplitChange = { compareSplit = it },
-                                    onTransform = { newScale, newOffsetX, newOffsetY ->
-                                        sharedScale = newScale
-                                        sharedOffsetX = newOffsetX
-                                        sharedOffsetY = newOffsetY
+                UpscaleResultPane(
+                    originalUri = selectedImageUri,
+                    upscaledUri = upscaledImageUri,
+                    upscaledBitmap = upscaledBitmap,
+                    compareMode = compareMode,
+                    compareSplit = compareSplit,
+                    scale = sharedScale,
+                    offsetX = sharedOffsetX,
+                    offsetY = sharedOffsetY,
+                    isUpscaling = isUpscaling,
+                    onCompareModeChange = { compareMode = it },
+                    onSplitChange = { compareSplit = it },
+                    onTransform = { newScale, newOffsetX, newOffsetY ->
+                        sharedScale = newScale
+                        sharedOffsetX = newOffsetX
+                        sharedOffsetY = newOffsetY
+                    },
+                    onResetView = {
+                        sharedScale = 1f
+                        sharedOffsetX = 0f
+                        sharedOffsetY = 0f
+                    },
+                    onSave = {
+                        upscaledBitmap?.let { bitmap ->
+                            scope.launch {
+                                saveImage(
+                                    context = context,
+                                    bitmap = bitmap,
+                                    onSuccess = {
+                                        Toast.makeText(
+                                            context,
+                                            msgImageSaved,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                     },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(8.dp),
-                                )
-                            } else {
-                                ZoomableImage(
-                                    imageUri = upscaledImageUri,
-                                    contentDescription = stringResource(R.string.upscaled_image),
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(8.dp),
-                                    scale = sharedScale,
-                                    offsetX = sharedOffsetX,
-                                    offsetY = sharedOffsetY,
-                                    onTransform = { newScale, newOffsetX, newOffsetY ->
-                                        sharedScale = newScale
-                                        sharedOffsetX = newOffsetX
-                                        sharedOffsetY = newOffsetY
+                                    onError = { error ->
+                                        errorMessage = error
                                     },
-                                    useOriginalSize = true,
                                 )
                             }
-
-                            FilledTonalIconButton(
-                                onClick = {
-                                    upscaledBitmap?.let { bitmap ->
-                                        scope.launch {
-                                            saveImage(
-                                                context = context,
-                                                bitmap = bitmap,
-                                                onSuccess = {
-                                                    Toast.makeText(
-                                                        context,
-                                                        msgImageSaved,
-                                                        Toast.LENGTH_SHORT,
-                                                    ).show()
-                                                },
-                                                onError = { error ->
-                                                    errorMessage = error
-                                                },
-                                            )
-                                        }
-                                    }
+                        }
+                    },
+                    onSendToUltrafix = {
+                        when (
+                            ultrafixHandoffDecision(
+                                isRemote = isRemote,
+                                hasDownloadedSdxl = {
+                                    modelRepository.models.any { it.isDownloaded && it.isSdxl }
                                 },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Save,
-                                    contentDescription = stringResource(R.string.save_image),
-                                )
-                            }
-
-                            Surface(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = MaterialTheme.shapes.small,
-                            ) {
-                                Text(
-                                    text = "${upscaledBitmap!!.width} × ${upscaledBitmap!!.height}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-                if (upscaledImageUri != null) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            8.dp,
-                            Alignment.CenterHorizontally,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        FilterChip(
-                            selected = compareMode,
-                            onClick = { compareMode = !compareMode },
-                            enabled = selectedImageUri != null,
-                            label = { Text(stringResource(R.string.upscale_compare)) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Compare,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                )
-                            },
-                        )
-                        FilledTonalButton(
-                            onClick = {
-                                sharedScale = 1f
-                                sharedOffsetX = 0f
-                                sharedOffsetY = 0f
-                            },
-                            enabled = sharedScale != 1f || sharedOffsetX != 0f ||
-                                sharedOffsetY != 0f,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            Text(stringResource(R.string.upscale_reset_view))
-                        }
-                        FilledTonalButton(
-                            onClick = {
-                                if (isRemote) {
-                                    Toast.makeText(
-                                        context,
-                                        msgUltrafixLocalOnly,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                } else if (
-                                    modelRepository.models.none { it.isDownloaded && it.isSdxl }
-                                ) {
-                                    Toast.makeText(
-                                        context,
-                                        msgUltrafixPickEmpty,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                } else {
-                                    showUltrafixModelPicker = true
-                                }
-                            },
-                            enabled = !isUpscaling,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(ButtonDefaults.IconSize),
                             )
-                            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                            Text(stringResource(R.string.upscale_send_to_ultrafix))
+                        ) {
+                            UltrafixHandoffDecision.SHOW_LOCAL_ONLY -> Toast.makeText(
+                                context,
+                                msgUltrafixLocalOnly,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+
+                            UltrafixHandoffDecision.SHOW_EMPTY -> Toast.makeText(
+                                context,
+                                msgUltrafixPickEmpty,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+
+                            UltrafixHandoffDecision.OPEN_PICKER -> showUltrafixModelPicker = true
                         }
-                    }
-                }
-                if (upscaledImageUri == null) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+                    },
+                )
             }
 
             // Floating Error Message
-            AnimatedVisibility(
-                visible = errorMessage != null,
-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                errorMessage?.let { msg ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                        ),
-                        onClick = { errorMessage = null },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Error,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                            Text(
-                                text = msg,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
-            }
+            UpscaleErrorBanner(
+                message = errorMessage,
+                onDismiss = { errorMessage = null },
+            )
         }
 
         BlockingProgressOverlay(visible = isUpscaling) {
@@ -672,238 +398,57 @@ fun UpscaleScreen(
 
     if (showUltrafixModelPicker) {
         val candidates = modelRepository.models.filter { it.isDownloaded && it.isSdxl }
-        AlertDialog(
-            onDismissRequest = { showUltrafixModelPicker = false },
-            title = { Text(stringResource(R.string.ultrafix_pick_model_title)) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    candidates.forEach { target ->
-                        FilledTonalButton(
-                            onClick = {
-                                val resultBitmap = upscaledBitmap
-                                showUltrafixModelPicker = false
-                                if (resultBitmap == null) return@FilledTonalButton
-                                // Stage the upscaled result in filesDir (the cache
-                                // temp is cleaned on the next UpscaleScreen entry)
-                                // and hand the target run screen an UltraFix action.
-                                scope.launch {
-                                    val saved = withContext(Dispatchers.IO) {
-                                        try {
-                                            val file = File(context.filesDir, ULTRAFIX_PENDING_FILE)
-                                            FileOutputStream(file).use { out ->
-                                                resultBitmap.compress(
-                                                    Bitmap.CompressFormat.PNG,
-                                                    100,
-                                                    out,
-                                                )
-                                            }
-                                            true
-                                        } catch (e: Exception) {
-                                            Log.e("UpscaleScreen", "Failed to stage UltraFix", e)
-                                            false
-                                        }
-                                    }
-                                    if (!saved) {
-                                        Toast.makeText(
-                                            context,
-                                            msgUltrafixHandoffFailed,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    } else {
-                                        navController.navigate(
-                                            Screen.ModelRun.createRoute(
-                                                modelId = target.id,
-                                                action = GalleryRunAction.ULTRAFIX.wire,
-                                            ),
-                                        )
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(target.name)
+        UltrafixModelPickerDialog(
+            candidates = candidates,
+            onDismiss = { showUltrafixModelPicker = false },
+            onSelect = { target ->
+                val resultBitmap = upscaledBitmap
+                showUltrafixModelPicker = false
+                if (resultBitmap != null) {
+                    // Stage the upscaled result in filesDir (the cache temp is
+                    // cleaned on the next UpscaleScreen entry) and hand the
+                    // target run screen an UltraFix action.
+                    scope.launch {
+                        val saved = stageUltrafixResult(context.filesDir, resultBitmap)
+                        if (!saved) {
+                            Toast.makeText(
+                                context,
+                                msgUltrafixHandoffFailed,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            navController.navigate(
+                                Screen.ModelRun.createRoute(
+                                    modelId = target.id,
+                                    action = GalleryRunAction.ULTRAFIX.wire,
+                                ),
+                            )
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showUltrafixModelPicker = false }) {
-                    Text(stringResource(R.string.cancel))
                 }
             },
         )
     }
 
     if (showUpscalerDialog) {
-        var tempSelectedUpscalerId by remember {
-            mutableStateOf(upscalerPreferences.getString("${modelId}_selected_upscaler", null))
-        }
-        var tempSelectedScale by remember {
-            mutableStateOf(
-                upscalerPreferences.getInt("${modelId}_upscale_scale", UPSCALER_NATIVE_SCALE),
-            )
-        }
-        var downloadingUpscalerId by remember { mutableStateOf<String?>(null) }
-        var downloadProgress by remember { mutableStateOf<DownloadProgress?>(null) }
-
-        LaunchedEffect(Unit) {
-            ModelDownloadService.downloadState.collect { state ->
-                when (state) {
-                    is ModelDownloadService.DownloadState.Downloading -> {
-                        val upscaler =
-                            upscalerRepository.upscalers.find { it.id == state.modelId }
-                        if (upscaler != null) {
-                            downloadingUpscalerId = upscaler.id
-                            downloadProgress = DownloadProgress(
-                                progress = state.progress,
-                                downloadedBytes = state.downloadedBytes,
-                                totalBytes = state.totalBytes,
-                            )
-                        }
-                    }
-
-                    is ModelDownloadService.DownloadState.Success -> {
-                        upscalerRepository.refreshUpscalerState(state.modelId)
-                        downloadingUpscalerId = null
-                        downloadProgress = null
-                        Toast.makeText(
-                            context,
-                            msgDownloadDone,
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-
-                    is ModelDownloadService.DownloadState.Error -> {
-                        downloadingUpscalerId = null
-                        downloadProgress = null
-                        Toast.makeText(
-                            context,
-                            msgErrorDownloadFailed.format(state.message),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-
-                    is ModelDownloadService.DownloadState.Extracting -> {
-                        val upscaler =
-                            upscalerRepository.upscalers.find { it.id == state.modelId }
-                        if (upscaler != null) {
-                            downloadingUpscalerId = upscaler.id
-                            downloadProgress = null // Indeterminate progress during extraction
-                        }
-                    }
-
-                    is ModelDownloadService.DownloadState.Idle -> {
-                        if (downloadingUpscalerId != null && downloadProgress == null) {
-                            downloadingUpscalerId = null
-                        }
-                    }
-                }
-            }
-        }
-
-        UpscalerSelectDialog(
+        UpscaleRunDialog(
             upscalers = availableUpscalers,
-            selectedUpscalerId = tempSelectedUpscalerId,
-            selectedScale = tempSelectedScale,
-            downloadingUpscalerId = downloadingUpscalerId,
-            downloadProgress = downloadProgress,
+            upscalerRepository = upscalerRepository,
+            modelId = modelId,
+            upscalerPreferences = upscalerPreferences,
+            selectedBitmap = selectedBitmap,
+            isRemote = isRemote,
+            remoteRepository = remoteRepository,
+            backendHost = backendHost,
+            scope = scope,
             onDismiss = { showUpscalerDialog = false },
-            onSelectUpscaler = { upscalerId ->
-                tempSelectedUpscalerId = upscalerId
+            onUpscalingChange = { isUpscaling = it },
+            onUpscaled = { bitmap ->
+                upscaledBitmap = bitmap
+                compareSplit = 0.5f
             },
-            onSelectScale = { scale ->
-                tempSelectedScale = scale
-            },
-            onConfirm = {
-                val selectedUpscaler =
-                    availableUpscalers.find { it.id == tempSelectedUpscalerId }
-                if (selectedUpscaler != null && selectedUpscaler.isDownloaded) {
-                    upscalerPreferences.edit {
-                        putString("${modelId}_selected_upscaler", selectedUpscaler.id)
-                        putInt("${modelId}_upscale_scale", tempSelectedScale)
-                    }
-                    showUpscalerDialog = false
-
-                    val targetScale = tempSelectedScale
-                    selectedBitmap?.let { bitmap ->
-                        isUpscaling = true
-                        scope.launch {
-                            try {
-                                if (!isRemote) {
-                                    val ready = awaitLocalUpscalerReady()
-                                    if (!ready) {
-                                        throw IllegalStateException(msgBackendFailed)
-                                    }
-                                }
-                                val resultBitmap = performUpscale(
-                                    context = context,
-                                    bitmap = bitmap,
-                                    upscalerId = selectedUpscaler.id,
-                                    targetScale = targetScale,
-                                    backendHost = backendHost,
-                                    remoteUpscalerPath = if (isRemote) {
-                                        remoteRepository.upscalerPaths[selectedUpscaler.id]
-                                    } else {
-                                        null
-                                    },
-                                )
-                                upscaledBitmap = resultBitmap
-                                compareSplit = 0.5f
-
-                                resultBitmap.let { bmp ->
-                                    withContext(Dispatchers.IO) {
-                                        try {
-                                            val usePng = bmp.hasAlpha()
-                                            val tempFile = File(
-                                                context.cacheDir,
-                                                "upscaled_temp_${System.currentTimeMillis()}." +
-                                                    if (usePng) "png" else "jpg",
-                                            )
-                                            FileOutputStream(tempFile).use { out ->
-                                                bmp.compress(
-                                                    if (usePng) {
-                                                        Bitmap.CompressFormat.PNG
-                                                    } else {
-                                                        Bitmap.CompressFormat.JPEG
-                                                    },
-                                                    if (usePng) 100 else 95,
-                                                    out,
-                                                )
-                                            }
-                                            upscaledImageUri = Uri.fromFile(tempFile)
-                                        } catch (e: Exception) {
-                                            Log.e("UpscaleScreen", "Failed to save temp file", e)
-                                        }
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    context,
-                                    msgUpscaleFailed.format(e.message ?: "Unknown error"),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            } finally {
-                                isUpscaling = false
-                            }
-                        }
-                    }
-                } else if (selectedUpscaler != null) {
-                    Toast.makeText(
-                        context,
-                        msgDownloadModelFirst,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                }
-            },
-            onDownload = { upscaler ->
-                downloadingUpscalerId = upscaler.id
-                downloadProgress = null
-                upscaler.startDownload(context)
+            onResultReady = { uri ->
+                upscaledImageUri = uri
             },
         )
     }
@@ -957,17 +502,21 @@ fun ZoomableImage(
     Box(
         modifier = modifier
             .pointerInput(Unit) {
-                detectTransformGestures { centroid, pan, zoom, rotation ->
-                    val newScale = (currentScale * zoom).coerceIn(1f, 5f)
-
-                    val newOffsetX = currentOffsetX + pan.x
-                    val newOffsetY = currentOffsetY + pan.y
-
-                    currentScale = newScale
-                    currentOffsetX = newOffsetX
-                    currentOffsetY = newOffsetY
-
-                    onTransform(newScale, newOffsetX, newOffsetY)
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val next = applyUpscaleGesture(
+                        current = UpscaleViewTransform(
+                            scale = currentScale,
+                            offsetX = currentOffsetX,
+                            offsetY = currentOffsetY,
+                        ),
+                        panX = pan.x,
+                        panY = pan.y,
+                        zoom = zoom,
+                    )
+                    currentScale = next.scale
+                    currentOffsetX = next.offsetX
+                    currentOffsetY = next.offsetY
+                    onTransform(next.scale, next.offsetX, next.offsetY)
                 }
             },
     ) {
