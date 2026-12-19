@@ -4,32 +4,30 @@ import android.app.*
 import android.content.Intent
 import android.os.IBinder
 import android.util.Log
-import androidx.core.app.NotificationCompat
-import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
-import io.github.xororz.localdream.data.DitEngine
 import io.github.xororz.localdream.data.Model
 import io.github.xororz.localdream.data.ModelStorage
 import io.github.xororz.localdream.service.backend.BackendConfig
 import io.github.xororz.localdream.service.backend.BackendConfigRules
+import io.github.xororz.localdream.service.backend.BackendFlowController
 import io.github.xororz.localdream.service.backend.BackendPlanLogLevel
 import io.github.xororz.localdream.service.backend.BackendProcessMonitor
-import io.github.xororz.localdream.service.backend.BackendReconcilePlan
-import io.github.xororz.localdream.service.backend.BackendReconcileRules
+import io.github.xororz.localdream.service.backend.BackendProcessStopOutcome
 import io.github.xororz.localdream.service.backend.BackendRuntimeAssetPreparer
 import io.github.xororz.localdream.service.backend.BackendRuntimePreparer
+import io.github.xororz.localdream.service.backend.BackendServiceHelpers
+import io.github.xororz.localdream.service.backend.BackendServiceIntentReader
+import io.github.xororz.localdream.service.backend.BackendServiceNotifications
+import io.github.xororz.localdream.service.backend.BackendServiceRuntimeAssets
+import io.github.xororz.localdream.service.backend.BackendServiceStartRequestFactory
 import io.github.xororz.localdream.service.backend.BackendStartPlan
 import io.github.xororz.localdream.service.backend.BackendStartPlanner
-import io.github.xororz.localdream.service.backend.BackendStartRequest
-import io.github.xororz.localdream.service.backend.MaliPathResolver
+import io.github.xororz.localdream.service.backend.ScopedBackendFlowScheduler
 import java.io.File
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -46,14 +44,6 @@ class BackendService : Service() {
     @Volatile
     private var stopping = false
 
-    // Desired-state reconciliation. `desired` is the config the screen wants
-    // running (null = nothing); `serving` is what the live process was actually
-    // started for. Both are touched only on the single backend thread via
-    // reconcile(), so no extra locking is needed. idleStopJob is the pending
-    // grace-period teardown scheduled by a stop request.
-    private var desired: BackendConfig? = null
-    private var serving: BackendConfig? = null
-    private var idleStopJob: Job? = null
     private lateinit var runtimeDir: File
 
     @Volatile
@@ -67,12 +57,33 @@ class BackendService : Service() {
             .asCoroutineDispatcher()
     private val serviceScope = CoroutineScope(SupervisorJob() + backendDispatcher)
 
+    private val flowScheduler = ScopedBackendFlowScheduler(serviceScope)
+
+    // Desired-state reconciliation and stop-grace coordination live in the
+    // JVM-testable controller; it runs only on the single backend thread.
+    private val flow = BackendFlowController(
+        idleGraceMs = IDLE_GRACE_MS,
+        scheduler = flowScheduler,
+        runtimeReady = { runtimeDirReady },
+        processAlive = { process?.isAlive == true },
+        hostModeRunning = { RemoteHostService.isRunning.value },
+        startBackend = ::startBackend,
+        stopBackend = ::stopBackend,
+        tryMarkStarting = { ModelStorage.unlessMoving { updateState(BackendState.Starting) } != null },
+        stopSelfResult = { startId -> stopSelfResult(startId) },
+        stopForeground = { stopForeground(STOP_FOREGROUND_REMOVE) },
+        onServingChanged = { config -> updateServing(config) },
+        onStateRunning = { updateState(BackendState.Running) },
+        onStateError = { message, modelId -> updateState(BackendState.Error(message, modelId)) },
+        modelStorageMovingMessage = { getString(R.string.model_storage_moving_blocked) },
+        logInfo = { Log.i(TAG, it) },
+        logError = { message, error -> Log.e(TAG, message, error) },
+    )
+
     companion object {
         private const val TAG = "BackendService"
         private const val EXECUTABLE_NAME = "libstable_diffusion_core.so"
         const val RUNTIME_DIR = "runtime_libs"
-        private const val NOTIFICATION_ID = 2
-        private const val CHANNEL_ID = "backend_service_channel"
 
         // Grace window before a stop request actually tears the backend down.
         // A re-entry within this window (same or different model) cancels the
@@ -153,7 +164,7 @@ class BackendService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
+        BackendServiceNotifications.createChannel(this)
         serviceScope.launch { prepareRuntimeDir() }
     }
 
@@ -163,8 +174,8 @@ class BackendService : Service() {
         Log.i(TAG, "service command: ${intent?.action}")
         try {
             startForeground(
-                NOTIFICATION_ID,
-                createNotification(this.getString(R.string.backend_notify)),
+                BackendServiceNotifications.NOTIFICATION_ID,
+                BackendServiceNotifications.build(this, getString(R.string.backend_notify)),
             )
         } catch (e: Exception) {
             // Android 12+ can reject foreground promotion when the command
@@ -179,7 +190,7 @@ class BackendService : Service() {
         // actual process to it via reconcile(). This keeps every start/stop
         // ordered and race-free regardless of how fast the screen comes and goes.
         when (intent?.action) {
-            ACTION_STOP -> serviceScope.launch { requestStop(startId) }
+            ACTION_STOP -> serviceScope.launch { flow.requestStop(startId) }
 
             // Foreground promotion only; no backend change.
             ACTION_STANDBY -> {}
@@ -187,7 +198,7 @@ class BackendService : Service() {
             else -> {
                 val forceRestart = intent?.action == ACTION_RESTART
                 val config = parseConfig(intent)
-                serviceScope.launch { requestStart(config, forceRestart) }
+                serviceScope.launch { flow.requestStart(config, forceRestart) }
             }
         }
 
@@ -195,122 +206,11 @@ class BackendService : Service() {
     }
 
     private fun parseConfig(intent: Intent?): BackendConfig? {
-        val modelId = intent?.getStringExtra("modelId") ?: return null
-        // Backend type is decided by the caller (it already has the Model);
-        // re-deriving it here would require a full model-directory scan.
-        val backendType = intent.getStringExtra("backendType") ?: return null
-        val requestedWidth = intent.getIntExtra("width", 512)
-        val requestedHeight = intent.getIntExtra("height", 512)
-        // Host mode is read from RemoteHostService's in-process state, not a
-        // persisted flag: a crash can never leave a stale "expose the port"
-        // bit behind, and a config-equality check below forces a restart when
-        // the bind address requirement changes.
-        val listenOnAll = getSharedPreferences("app_prefs", MODE_PRIVATE)
-            .getBoolean("listen_on_all_addresses", false) ||
+        val parsed = BackendServiceIntentReader.parseConfig(this, intent) {
             RemoteHostService.isRunning.value
-        val config = BackendConfigRules.create(
-            modelId = modelId,
-            backendType = backendType,
-            requestedWidth = requestedWidth,
-            requestedHeight = requestedHeight,
-            listenOnAll = listenOnAll,
-        )
-        if (config.width != requestedWidth || config.height != requestedHeight) {
-            Log.w(
-                TAG,
-                "unsupported DiT resolution ${requestedWidth}x$requestedHeight; " +
-                    "using ${config.width}x${config.height}",
-            )
         }
-        return config
-    }
-
-    // Declares the desired backend and converges to it. Cancels any pending
-    // idle teardown first so a quick re-entry keeps the live process.
-    private fun requestStart(config: BackendConfig?, forceRestart: Boolean) {
-        if (config == null) {
-            updateState(BackendState.Error("Model not found"))
-            return
-        }
-        idleStopJob?.cancel()
-        idleStopJob = null
-        desired = config
-        reconcile(forceRestart)
-    }
-
-    // Declares that nothing should run, but only tears down after a grace
-    // window. A re-entry within the window cancels this job and reconciles in
-    // place; otherwise the process is stopped and the Service stops itself.
-    private fun requestStop(startId: Int) {
-        desired = null
-        idleStopJob?.cancel()
-        idleStopJob = serviceScope.launch {
-            delay(IDLE_GRACE_MS)
-            // A re-entry during the delay normally cancels us. The startId guard
-            // closes the remaining edge where a new command's onStartCommand
-            // raced in just as the grace fired: stopSelfResult() refuses to stop
-            // when a newer start exists, leaving the (re)started service alive
-            // with its foreground notification intact.
-            if (BackendReconcileRules.shouldStopBackendAfterGrace(desired)) {
-                stopBackend()
-                // While host mode is active the service must survive with its
-                // foreground status: remote /select commands arrive over the
-                // network with no visible activity, and Android 12+ blocks
-                // promoting a freshly started service to the foreground from
-                // that state. Keeping this one alive makes those commands
-                // plain startService() deliveries to a live FGS.
-                val shouldStopService = BackendReconcileRules.shouldFinishServiceAfterGrace(
-                    hostModeRunning = RemoteHostService.isRunning.value,
-                    stopSelf = { stopSelfResult(startId) },
-                )
-                if (shouldStopService) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                }
-            }
-        }
-    }
-
-    // Converges the actual process to `desired`. Runs only on the single
-    // backend thread, so reading current state and any start/stop are atomic
-    // with respect to other commands.
-    private fun reconcile(forceRestart: Boolean) {
-        val plan = BackendReconcileRules.plan(
-            desired = desired,
-            runtimeDirReady = runtimeDirReady,
-            processAlive = process?.isAlive == true,
-            serving = serving,
-            forceRestart = forceRestart,
-        )
-        when (plan) {
-            BackendReconcilePlan.NoDesired, BackendReconcilePlan.WaitForRuntime -> return
-
-            is BackendReconcilePlan.AlreadyServing -> {
-                val config = plan.config
-                Log.i(TAG, "backend already serving ${config.modelId} ${config.width}x${config.height}")
-                updateServing(config)
-                updateState(BackendState.Running)
-            }
-
-            is BackendReconcilePlan.Start -> {
-                val config = plan.config
-                stopBackend()
-                // Published under the move lock: a move either sees this backend as
-                // busy and stays put, or is already running and turns the start away.
-                if (ModelStorage.unlessMoving { updateState(BackendState.Starting) } == null) {
-                    updateState(BackendState.Error(getString(R.string.model_storage_moving_blocked), config.modelId))
-                    return
-                }
-                if (startBackend(config)) {
-                    serving = config
-                    updateServing(config)
-                    updateState(BackendState.Running)
-                } else {
-                    serving = null
-                    updateServing(null)
-                    updateState(BackendState.Error("Backend start failed", config.modelId))
-                }
-            }
-        }
+        parsed.warning?.let { Log.w(TAG, it) }
+        return parsed.config
     }
 
     override fun onTimeout(startId: Int) {
@@ -329,58 +229,12 @@ class BackendService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
         serviceScope.launch {
-            desired = null
-            idleStopJob?.cancel()
-            try {
-                stopBackend()
-            } catch (e: Exception) {
-                Log.e(TAG, "stopBackend on timeout failed", e)
-            }
+            flow.teardownAfterTimeout()
         }
-    }
-
-    private fun createNotificationChannel() {
-        val name = "Backend Service"
-        val descriptionText = "Backend service for image generation"
-        val importance = NotificationManager.IMPORTANCE_LOW
-        val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
-            description = descriptionText
-        }
-        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.createNotificationChannel(channel)
-    }
-
-    private fun createNotification(contentText: String): Notification {
-        val openAppIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            openAppIntent,
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(this.getString(R.string.backend_notify_title))
-            .setContentText(contentText)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentIntent(pendingIntent)
-            .setOngoing(true)
-            .build()
     }
 
     private val runtimeAssets: BackendRuntimeAssetPreparer by lazy {
-        BackendRuntimeAssetPreparer(
-            listAssets = { path -> assets.list(path)?.toList() },
-            openAsset = { path -> assets.open(path) },
-            packageUpdateTime = { packageManager.getPackageInfo(packageName, 0).lastUpdateTime },
-            ditSupportedDevice = DitEngine.isSupportedDevice(),
-            filterFlavor = BuildConfig.FLAVOR == "filter",
-            onDebug = { Log.d(TAG, it) },
-            onInfo = { Log.i(TAG, it) },
-            onError = { message, error -> Log.e(TAG, message, error) },
-        )
+        BackendServiceRuntimeAssets.create(this)
     }
 
     private fun prepareRuntimeDir() {
@@ -421,35 +275,12 @@ class BackendService : Service() {
                 return false
             }
 
-            val preferences = this.getSharedPreferences("app_prefs", MODE_PRIVATE)
-            // DiT types load libdit_engine.so and its FastRPC skel from the
-            // native library directory they ship in, not the QNN runtime dir.
-            val ditEngineDir = if (isDitBackend(backendType)) DitEngine.dir(this) else null
-            val ditEngineInstalled = ditEngineDir == null || DitEngine.isInstalled(this)
-            val request = BackendStartRequest(
+            val request = BackendServiceStartRequestFactory.create(
+                context = this,
+                config = config,
                 executablePath = executableFile.absolutePath,
                 runtimeDir = runtimeDir,
                 modelsDir = modelsDir,
-                filesDir = filesDir,
-                backendType = backendType,
-                width = width,
-                height = height,
-                // Part of the config (captured at command time in parseConfig) so
-                // reconcile() restarts the process when the bind address
-                // requirement changes instead of reusing a mismatched one.
-                listenOnAll = config.listenOnAll,
-                useImg2img = preferences.getBoolean("use_img2img", true),
-                filterFlavor = BuildConfig.FLAVOR == "filter",
-                ditEngineDir = ditEngineDir,
-                ditEngineInstalled = ditEngineInstalled,
-                useConvRotWeights = ditEngineDir != null &&
-                    ditEngineInstalled &&
-                    DitEngine.usesConvRotWeights(),
-                // SDXL and Anima keep separate UI toggles so each can opt in independently.
-                sdxlLowRam = preferences.getBoolean("sdxl_lowram", true),
-                animaLowRam = preferences.getBoolean("anima_lowram", true),
-                animaSeqDit = preferences.getBoolean("anima_seq_dit", false),
-                mali = MaliPathResolver.resolve(),
             )
             return when (val plan = BackendStartPlanner.plan(request)) {
                 is BackendStartPlan.DitEngineMissing -> {
@@ -459,7 +290,13 @@ class BackendService : Service() {
                 }
 
                 is BackendStartPlan.Launch -> {
-                    logLaunchPlan(plan)
+                    BackendServiceHelpers.logLaunchPlan(plan, runtimeDir, TAG) { level, tag, message ->
+                        when (level) {
+                            BackendPlanLogLevel.DEBUG -> Log.d(tag, message)
+                            BackendPlanLogLevel.INFO -> Log.i(tag, message)
+                            BackendPlanLogLevel.WARN -> Log.w(tag, message)
+                        }
+                    }
                     val proc = ProcessBuilder(plan.command)
                         .directory(File(nativeDir))
                         .redirectErrorStream(true)
@@ -475,20 +312,6 @@ class BackendService : Service() {
             updateState(BackendState.Error("backend start failed: ${e.message}", config.modelId))
             return false
         }
-    }
-
-    private fun logLaunchPlan(plan: BackendStartPlan.Launch) {
-        plan.logs.forEach { log ->
-            when (log.level) {
-                BackendPlanLogLevel.DEBUG -> Log.d(log.tag, log.message)
-                BackendPlanLogLevel.INFO -> Log.i(log.tag, log.message)
-                BackendPlanLogLevel.WARN -> Log.w(log.tag, log.message)
-            }
-        }
-        Log.d(TAG, "COMMAND: ${plan.command.joinToString(" ")}")
-        Log.d(TAG, "DIR: $runtimeDir")
-        Log.d(TAG, "LD_LIBRARY_PATH=${plan.environment["LD_LIBRARY_PATH"]}")
-        Log.d(TAG, "DSP_LIBRARY_PATH=${plan.environment["DSP_LIBRARY_PATH"]}")
     }
 
     private fun startMonitorThread(proc: Process) {
@@ -509,8 +332,7 @@ class BackendService : Service() {
         // onDestroy returns; closing the dispatcher afterwards lets its
         // thread wind down once the backend process has exited.
         serviceScope.launch {
-            idleStopJob?.cancel()
-            stopBackend()
+            flow.shutdown()
             backendDispatcher.close()
         }
     }
@@ -521,24 +343,23 @@ class BackendService : Service() {
         // thread (which wakes the instant the process dies) won't race ahead and
         // report it as a crash.
         stopping = true
-        process?.let { proc ->
-            try {
-                proc.destroy()
+        val proc = process
+        try {
+            when (val outcome = BackendServiceHelpers.stopProcess(proc)) {
+                BackendProcessStopOutcome.NoProcess -> {}
 
-                if (!proc.waitFor(5, TimeUnit.SECONDS)) {
-                    proc.destroyForcibly()
+                is BackendProcessStopOutcome.Stopped -> {
+                    Log.i(TAG, "process end, code: ${outcome.exitCode}")
+                    updateState(BackendState.Idle)
                 }
 
-                Log.i(TAG, "process end, code: ${proc.exitValue()}")
-                updateState(BackendState.Idle)
-            } catch (e: Exception) {
-                Log.e(TAG, "error", e)
-                updateState(BackendState.Error("error: ${e.message}"))
-            } finally {
-                process = null
+                is BackendProcessStopOutcome.Failed -> {
+                    Log.e(TAG, "error", outcome.error)
+                    updateState(BackendState.Error("error: ${outcome.error.message}"))
+                }
             }
+        } finally {
+            process = null
         }
-        serving = null
-        updateServing(null)
     }
 }
