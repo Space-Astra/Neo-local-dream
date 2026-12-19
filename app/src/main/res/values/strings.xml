@@ -736,4 +736,8 @@
     <string name="model_filter_no_match">No models match the current search.</string>
     <string name="model_filter_clear">Clear filters</string>    <string name="model_arch_sd15">SD 1.5</string>
     <string name="model_arch_sdxl">SDXL</string>
-    <string name="model_arch_anima">Anima</string></resources>
+    <string name="model_arch_anima">Anima</string>    <string name="remote_qr_show">Show QR code</string>
+    <string name="remote_qr_title">Scan to connect</string>
+    <string name="remote_qr_hint">Enter this address on the other device, or read the code with a QR scanner.</string>
+    <string name="remote_qr_encode_failed">Could not generate the QR code</string>
+    <string name="remote_qr_close">Close</string></resources>

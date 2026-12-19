@@ -725,4 +725,8 @@
     <string name="model_filter_no_match">現在の検索条件に一致するモデルはありません。</string>
     <string name="model_filter_clear">フィルターをクリア</string>    <string name="model_arch_sd15">SD 1.5</string>
     <string name="model_arch_sdxl">SDXL</string>
-    <string name="model_arch_anima">Anima</string></resources>
+    <string name="model_arch_anima">Anima</string>    <string name="remote_qr_show">QR コードを表示</string>
+    <string name="remote_qr_title">スキャンして接続</string>
+    <string name="remote_qr_hint">もう一方の端末でこのアドレスを入力するか、QR スキャナーでコードを読み取ります。</string>
+    <string name="remote_qr_encode_failed">QR コードを生成できませんでした</string>
+    <string name="remote_qr_close">閉じる</string></resources>

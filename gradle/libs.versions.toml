@@ -1,4 +1,5 @@
 [versions]
+zxing = "3.5.3"
 agp = "9.1.1"
 kotlin = "2.3.21"
 coreKtx = "1.16.0"
@@ -25,6 +26,7 @@ ktlint-gradle = "14.2.0"
 detekt = "1.23.7"
 
 [libraries]
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }

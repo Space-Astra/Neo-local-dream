@@ -725,4 +725,8 @@
     <string name="model_filter_no_match">没有符合当前搜索条件的模型。</string>
     <string name="model_filter_clear">清除筛选</string>    <string name="model_arch_sd15">SD 1.5</string>
     <string name="model_arch_sdxl">SDXL</string>
-    <string name="model_arch_anima">Anima</string></resources>
+    <string name="model_arch_anima">Anima</string>    <string name="remote_qr_show">显示二维码</string>
+    <string name="remote_qr_title">扫码连接</string>
+    <string name="remote_qr_hint">在另一台设备上输入此地址，或用二维码扫描工具读取此码。</string>
+    <string name="remote_qr_encode_failed">无法生成二维码</string>
+    <string name="remote_qr_close">关闭</string></resources>

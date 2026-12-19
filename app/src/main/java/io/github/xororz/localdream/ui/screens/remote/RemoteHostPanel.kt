@@ -23,7 +23,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +53,7 @@ fun RemoteHostPanel(
 ) {
     val context = LocalContext.current
     val msgAddressCopied = stringResource(R.string.remote_ip_copied)
+    var showQrDialog by remember { mutableStateOf(false) }
 
     Column(modifier = modifier) {
         RemoteSectionHeader(
@@ -104,6 +108,19 @@ fun RemoteHostPanel(
                             ).show()
                         },
                     )
+                    OutlinedButton(
+                        onClick = { showQrDialog = true },
+                        enabled = addresses.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.remote_qr_show))
+                    }
+                    if (showQrDialog && addresses.isNotEmpty()) {
+                        HostQrCodeDialog(
+                            addresses = addresses,
+                            onDismiss = { showQrDialog = false },
+                        )
+                    }
                     HorizontalDivider()
                     Text(
                         servingModelId?.let {
