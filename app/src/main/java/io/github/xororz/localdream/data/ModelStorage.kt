@@ -12,13 +12,20 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import io.github.xororz.localdream.R
+import io.github.xororz.localdream.data.storage.modelstorage.ModelMoveJournal
+import io.github.xororz.localdream.data.storage.modelstorage.ModelMoveNameChecker
+import io.github.xororz.localdream.data.storage.modelstorage.ModelMoveTree
+import io.github.xororz.localdream.data.storage.modelstorage.ModelStorageLayout
+import io.github.xororz.localdream.data.storage.modelstorage.MoveGate
+import io.github.xororz.localdream.data.storage.modelstorage.MoveJournalHandle
+import io.github.xororz.localdream.data.storage.modelstorage.MoveProgress
+import io.github.xororz.localdream.data.storage.modelstorage.MoveStateRules
+import io.github.xororz.localdream.data.storage.modelstorage.StorageLocationRules
 import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.ModelDownloadService
 import io.github.xororz.localdream.service.ModelMoveService
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,35 +59,8 @@ import kotlinx.coroutines.launch
 object ModelStorage {
     private const val TAG = "ModelStorage"
 
-    // A file of its own so backups can leave it out (res/xml/backup_rules.xml,
-    // data_extraction_rules.xml): where the models are is a fact about this
-    // device, and restoring it elsewhere would point the app at a folder it
-    // cannot read, or start a stale move.
-    private const val PREFS = "model_storage"
-    private const val KEY_LOCATION = "location"
-    private const val KEY_MOVING_TO = "moving_to"
-
-    // In noBackupFilesDir, see MoveJournal.
-    private const val JOURNAL = "model_move_journal"
-
     /** The folder under Download/ used by [Location.DOWNLOADS]. */
     const val PUBLIC_FOLDER = "LocalDream"
-
-    // models/ and embeddings/ must stay siblings: the backend looks for
-    // embeddings two levels above --model_dir. loras/ and shared_blobs/ live
-    // beside them so persistent LoRA assets and shared DiT weights move together
-    // when switching storage locations.
-    private const val MODELS_DIR = "models"
-    private const val LORAS_DIR = "loras"
-    private const val SHARED_BLOBS_DIR = "shared_blobs"
-    private val MOVED_DIRS = listOf(MODELS_DIR, "embeddings", LORAS_DIR, SHARED_BLOBS_DIR)
-    private const val TEMP_DIR = "temp_downloads"
-
-    // Suffix of a copy in progress at the destination.
-    private const val PARTIAL_SUFFIX = ".moving"
-
-    // Free space kept on top of each file being copied.
-    private const val SPACE_MARGIN = 256L shl 20
 
     enum class Location { INTERNAL, DOWNLOADS }
 
@@ -98,10 +78,9 @@ object ModelStorage {
     private val moveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // A move and anything that reads or writes model files exclude each other
-    // through this lock: startMove() checks [isBusy] and sets [moving] under it,
-    // and BackendService publishes its Starting state through [unlessMoving].
-    private val gate = Any()
-    private var moving = false
+    // through this gate: startMove() checks [isBusy] and enters it under the
+    // lock, and BackendService publishes its Starting state through [unlessMoving].
+    private val gate = MoveGate()
 
     @Volatile private var cached: Location? = null
 
@@ -113,22 +92,19 @@ object ModelStorage {
 
     @Volatile private var seenAccess: Boolean? = null
 
-    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.getSharedPreferences(ModelStorageLayout.PREFS, Context.MODE_PRIVATE)
 
     fun location(context: Context): Location = cached ?: run {
-        val raw = prefs(context).getString(KEY_LOCATION, null)
-        (Location.entries.firstOrNull { it.name == raw } ?: Location.INTERNAL).also { cached = it }
+        val raw = prefs(context).getString(ModelStorageLayout.KEY_LOCATION, null)
+        StorageLocationRules.parseLocation(raw).also { cached = it }
     }
 
     private fun setLocation(context: Context, value: Location) {
-        prefs(context).edit(commit = true) { putString(KEY_LOCATION, value.name) }
+        prefs(context).edit(commit = true) { putString(ModelStorageLayout.KEY_LOCATION, value.name) }
         cached = value
     }
 
-    fun other(location: Location): Location = when (location) {
-        Location.INTERNAL -> Location.DOWNLOADS
-        Location.DOWNLOADS -> Location.INTERNAL
-    }
+    fun other(location: Location): Location = StorageLocationRules.other(location)
 
     fun rootFor(context: Context, location: Location): File = when (location) {
         Location.INTERNAL -> context.filesDir
@@ -141,26 +117,26 @@ object ModelStorage {
 
     fun root(context: Context): File = rootFor(context, location(context))
 
-    fun modelsDir(context: Context): File = File(root(context), MODELS_DIR).apply {
+    fun modelsDir(context: Context): File = File(root(context), ModelStorageLayout.MODELS_DIR).apply {
         if (!exists()) mkdirs()
     }
 
     fun embeddingsDir(context: Context): File = File(root(context), "embeddings")
 
-    fun lorasDir(context: Context): File = File(root(context), LORAS_DIR)
+    fun lorasDir(context: Context): File = File(root(context), ModelStorageLayout.LORAS_DIR)
 
-    fun sharedBlobsDir(context: Context): File = File(root(context), SHARED_BLOBS_DIR)
+    fun sharedBlobsDir(context: Context): File = File(root(context), ModelStorageLayout.SHARED_BLOBS_DIR)
 
     // Beside models/ so an extracted download is renamed into place, not
     // copied: a rename between internal and shared storage fails.
-    fun tempDownloadsDir(context: Context): File = File(root(context), TEMP_DIR)
+    fun tempDownloadsDir(context: Context): File = File(root(context), ModelStorageLayout.TEMP_DIR)
 
     /**
      * Whether names that differ only in letter case are the same file at the
      * current location. Shared storage ignores case, so a model id checked
      * case-sensitively there can still land on another model's folder.
      */
-    fun ignoresCase(context: Context): Boolean = location(context) == Location.DOWNLOADS
+    fun ignoresCase(context: Context): Boolean = StorageLocationRules.ignoresCase(location(context))
 
     /**
      * Whether this build can offer [Location.DOWNLOADS] at all: only the
@@ -175,8 +151,7 @@ object ModelStorage {
 
     // A build without the permission still shows the choice if models are
     // already in Download/, so they can be moved back.
-    fun isChoiceShown(context: Context): Boolean = isPublicStorageAvailable(context) ||
-        location(context) == Location.DOWNLOADS
+    fun isChoiceShown(context: Context): Boolean = StorageLocationRules.isChoiceShown(isPublicStorageAvailable(context)) { location(context) }
 
     fun isPublicStorageSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
@@ -185,7 +160,7 @@ object ModelStorage {
         runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
 
     /** Download/LocalDream is selected but All files access has been turned off since. */
-    fun isAccessLost(context: Context): Boolean = location(context) == Location.DOWNLOADS && !hasAllFilesAccess()
+    fun isAccessLost(context: Context): Boolean = StorageLocationRules.isAccessLost(location(context)) { hasAllFilesAccess() }
 
     /**
      * All files access when it changed since the last call while models live in
@@ -194,15 +169,11 @@ object ModelStorage {
      * call reports only missing access.
      */
     fun pollAccessChange(context: Context): Boolean? {
-        if (location(context) != Location.DOWNLOADS) {
-            seenAccess = null
-            return null
+        val result = StorageLocationRules.reduceAccessPoll(location(context), seenAccess) {
+            hasAllFilesAccess()
         }
-        val now = hasAllFilesAccess()
-        val before = seenAccess
-        seenAccess = now
-        val changed = if (before == null) !now else before != now
-        return now.takeIf { changed }
+        seenAccess = result.seenAccess
+        return result.reportedAccess
     }
 
     /**
@@ -218,13 +189,14 @@ object ModelStorage {
     )
 
     /** The target of a move that started and never finished, or null. */
-    fun pendingMove(context: Context): Location? = prefs(context).getString(KEY_MOVING_TO, null)
-        ?.let { raw -> Location.entries.firstOrNull { it.name == raw } }
+    fun pendingMove(context: Context): Location? = StorageLocationRules.parsePendingMove(
+        prefs(context).getString(ModelStorageLayout.KEY_MOVING_TO, null),
+    )
 
     /** Bytes of models and embeddings at [location]. */
     fun sizeAt(context: Context, location: Location): Long {
         val root = rootFor(context, location)
-        return MOVED_DIRS.sumOf { sub ->
+        return ModelStorageLayout.movedDirs.sumOf { sub ->
             File(root, sub).walkTopDown().filter { it.isFile }.sumOf { it.length() }
         }
     }
@@ -244,7 +216,7 @@ object ModelStorage {
      * are. [block] must publish the state [isBusy] looks at, so a move that
      * starts afterwards sees it.
      */
-    fun <T> unlessMoving(block: () -> T): T? = synchronized(gate) { if (moving) null else block() }
+    fun <T> unlessMoving(block: () -> T): T? = gate.unlessMoving(block)
 
     /**
      * Moves every model and embedding to [to] in the background, then switches
@@ -259,12 +231,11 @@ object ModelStorage {
      */
     fun startMove(context: Context, to: Location): Boolean {
         val app = context.applicationContext
-        synchronized(gate) {
-            if (moving || isBusy()) return false
-            moving = true
+        val started = gate.tryEnterMove(isBusy = { isBusy() }) {
             moveStarted = true
-            _moveState.value = MoveState.Moving(0, 0)
+            _moveState.value = MoveStateRules.started()
         }
+        if (!started) return false
         // A multi-gigabyte copy outlives the screen; without a foreground
         // service the process may be frozen or killed once the app is left.
         runCatching { ContextCompat.startForegroundService(app, Intent(app, ModelMoveService::class.java)) }
@@ -272,15 +243,12 @@ object ModelStorage {
         moveScope.launch {
             val result = try {
                 move(app, to)
-                MoveState.Done
+                MoveStateRules.completed()
             } catch (e: Exception) {
                 Log.e(TAG, "move to $to failed", e)
-                MoveState.Failed(e.message ?: e.javaClass.simpleName)
+                MoveStateRules.failed(e)
             }
-            synchronized(gate) {
-                moving = false
-                _moveState.value = result
-            }
+            gate.exitMove { _moveState.value = result }
         }
         return true
     }
@@ -297,7 +265,7 @@ object ModelStorage {
     }
 
     fun clearMoveState() {
-        if (_moveState.value !is MoveState.Moving) _moveState.value = MoveState.Idle
+        MoveStateRules.cleared(_moveState.value)?.let { _moveState.value = it }
     }
 
     private fun move(context: Context, to: Location) {
@@ -307,11 +275,13 @@ object ModelStorage {
         val from = other(to)
         val src = rootFor(context, from)
         val dst = rootFor(context, to)
-        val journal = MoveJournal(File(context.noBackupFilesDir, JOURNAL))
+        val journal = MoveJournal(File(context.noBackupFilesDir, ModelStorageLayout.JOURNAL))
         val resuming = pendingMove(context) != null
-        checkNames(context, src, dst, to, resuming)
+        ModelMoveNameChecker.check(context, src, dst, to, resuming) { name, ignoreCase ->
+            ModelRepository.isReservedModelId(name, ignoreCase)
+        }
         if (!resuming) journal.clear()
-        prefs(context).edit(commit = true) { putString(KEY_MOVING_TO, to.name) }
+        prefs(context).edit(commit = true) { putString(ModelStorageLayout.KEY_MOVING_TO, to.name) }
 
         dst.mkdirs()
         if (to == Location.DOWNLOADS) {
@@ -320,72 +290,23 @@ object ModelStorage {
         }
 
         // Download scratch is not worth moving.
-        File(src, TEMP_DIR).deleteRecursively()
+        File(src, ModelStorageLayout.TEMP_DIR).deleteRecursively()
 
-        val total = sizeAt(context, from)
-        var done = 0L
-        for (sub in MOVED_DIRS) {
+        var progress = MoveProgress(0, sizeAt(context, from))
+        for (sub in ModelStorageLayout.movedDirs) {
             val dir = File(src, sub)
             if (!dir.exists()) continue
             moveTree(dir, File(dst, sub), journal) { n ->
-                done += n
-                _moveState.value = MoveState.Moving(done, total)
+                progress = progress.advance(n)
+                _moveState.value = progress.toMoveState()
             }
         }
 
         setLocation(context, to)
-        prefs(context).edit(commit = true) { remove(KEY_MOVING_TO) }
-        Log.i(TAG, "moved ${done shr 20} MB $src -> $dst")
+        prefs(context).edit(commit = true) { remove(ModelStorageLayout.KEY_MOVING_TO) }
+        Log.i(TAG, "moved ${progress.doneBytes shr 20} MB $src -> $dst")
     }
 
-    // Turns a move down before anything moves, rather than failing halfway.
-    private fun checkNames(context: Context, src: File, dst: File, to: Location, resuming: Boolean) {
-        val clashes = mutableListOf<String>()
-        val taken = mutableListOf<String>()
-        for (sub in MOVED_DIRS) {
-            val dir = File(src, sub)
-            if (!dir.exists()) continue
-            val names = dir.list() ?: throw IOException("cannot read ${dir.path}")
-            val there = File(dst, sub).list().orEmpty()
-            if (to == Location.DOWNLOADS) {
-                // Download/ ignores letter case: these would land in one folder.
-                names.groupBy { it.lowercase(Locale.ROOT) }.values
-                    .filter { it.size > 1 }
-                    .forEach { clashes += it.joinToString(" / ") }
-                for (name in names) {
-                    val twin = there.firstOrNull { it != name && it.equals(name, ignoreCase = true) }
-                    if (twin != null) {
-                        clashes += "$name / $twin"
-                    } else if (sub == MODELS_DIR &&
-                        ModelRepository.isReservedModelId(name, ignoreCase = true) &&
-                        !ModelRepository.isReservedModelId(name)
-                    ) {
-                        // A custom model named like a built-in one in another case.
-                        clashes += name
-                    }
-                }
-            }
-            // An interrupted move leaves a model on both sides by design;
-            // moveTree tells its own committed copy apart from anything else.
-            if (!resuming) taken += names.filter { File(File(dst, sub), it).exists() }
-        }
-        if (clashes.isNotEmpty()) {
-            throw IOException(context.getString(R.string.model_storage_name_clash, clashes.joinToString()))
-        }
-        if (taken.isNotEmpty()) {
-            val label = when (to) {
-                Location.INTERNAL -> context.getString(R.string.model_storage_internal)
-                Location.DOWNLOADS -> context.getString(R.string.model_storage_public, PUBLIC_FOLDER)
-            }
-            throw IOException(context.getString(R.string.model_storage_conflict, label, taken.joinToString()))
-        }
-    }
-
-    /**
-     * Moves [src] to [dst] one file at a time. A file already at the
-     * destination stops the move, except the one [journal] names: its copy was
-     * committed, and the app died before its source was deleted.
-     */
     internal fun moveTree(
         src: File,
         dst: File,
@@ -393,99 +314,16 @@ object ModelStorage {
         rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) },
         onBytes: (Long) -> Unit,
     ) {
-        if (src.isDirectory) {
-            if (!dst.isDirectory && !dst.mkdirs()) throw IOException("cannot create ${dst.path}")
-            val children = src.listFiles() ?: throw IOException("cannot read ${src.path}")
-            for (child in children) {
-                moveTree(child, File(dst, child.name), journal, rename, onBytes)
-            }
-            if (!src.delete()) throw IOException("cannot delete ${src.path}")
-            return
-        }
-        if (src.name.endsWith(PARTIAL_SUFFIX)) {
-            // A partial copy left by a move the other way.
-            src.delete()
-            return
-        }
-        val len = src.length()
-        if (dst.exists()) {
-            if (!journal.names(src, dst) || dst.length() != len) {
-                throw IOException("${dst.path} already exists")
-            }
-            deleteOrThrow(src)
-            journal.clear()
-            onBytes(len)
-            return
-        }
-        if (rename(src, dst)) {
-            onBytes(len)
-            return
-        }
-
-        // Internal and shared storage are different mounts, so this is the
-        // usual path: copy under a temporary name, then rename, so a
-        // half-copied file never appears under its real name.
-        val tmp = File(dst.parentFile, dst.name + PARTIAL_SUFFIX)
-        // Left by an interrupted copy; it would count against the space below.
-        tmp.delete()
-        val free = generateSequence(dst) { it.parentFile }.first { it.exists() }.usableSpace
-        if (free < len + SPACE_MARGIN) {
-            throw IOException("not enough space for ${src.name}: needs ${len shr 20} MB, ${free shr 20} MB free")
-        }
-        try {
-            src.inputStream().use { input ->
-                FileOutputStream(tmp).use { output ->
-                    val buffer = ByteArray(1 shl 20)
-                    var since = 0L
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                        since += n
-                        if (since >= 64L shl 20) {
-                            onBytes(since)
-                            since = 0
-                        }
-                    }
-                    onBytes(since)
-                    // On disk before the source, the only other copy, is deleted.
-                    output.fd.sync()
-                }
-            }
-            if (tmp.length() != len) throw IOException("could not copy ${src.name}")
-            journal.record(src, dst)
-            if (!tmp.renameTo(dst)) throw IOException("could not move ${src.name}")
-        } finally {
-            // Gone after a successful rename; otherwise a partial copy.
-            tmp.delete()
-        }
-        deleteOrThrow(src)
-        journal.clear()
+        ModelMoveTree.move(src, dst, journal, rename, onBytes)
     }
 
-    private fun deleteOrThrow(file: File) {
-        if (!file.delete()) throw IOException("cannot delete ${file.path}")
-    }
+    internal class MoveJournal(file: File) : MoveJournalHandle {
+        private val delegate = ModelMoveJournal(file)
 
-    /**
-     * Names the one file whose copy is committed at the destination while its
-     * source may still exist: the only file found on both sides after an
-     * interruption that is safe to treat as moved. Holds both paths, so it
-     * also matches when the move is turned around.
-     */
-    internal class MoveJournal(private val file: File) {
-        fun record(a: File, b: File) {
-            FileOutputStream(file).use { out ->
-                out.write("${a.absolutePath}\n${b.absolutePath}".toByteArray())
-                out.fd.sync()
-            }
-        }
+        override fun record(a: File, b: File) = delegate.record(a, b)
 
-        fun names(a: File, b: File): Boolean = runCatching { file.readLines().toSet() }.getOrNull() ==
-            setOf(a.absolutePath, b.absolutePath)
+        override fun names(a: File, b: File): Boolean = delegate.names(a, b)
 
-        fun clear() {
-            file.delete()
-        }
+        override fun clear() = delegate.clear()
     }
 }
