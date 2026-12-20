@@ -7,34 +7,12 @@ import android.graphics.BitmapFactory
 import android.graphics.Rect as AndroidRect
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,17 +22,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.navigation.NavController
 import androidx.paging.compose.collectAsLazyPagingItems
-import io.github.xororz.localdream.BuildConfig
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.data.GenerationPreferences
 import io.github.xororz.localdream.data.HistoryFilter
@@ -67,7 +40,6 @@ import io.github.xororz.localdream.data.RemoteRepository
 import io.github.xororz.localdream.data.Resolution
 import io.github.xororz.localdream.data.TagAutocompleteRepository
 import io.github.xororz.localdream.data.UpscalerRepository
-import io.github.xororz.localdream.data.db.GenerationPresetEntity
 import io.github.xororz.localdream.navigation.popBackStackIfResumed
 import io.github.xororz.localdream.service.BackendService
 import io.github.xororz.localdream.service.BackgroundGenerationService
@@ -79,7 +51,6 @@ import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterState
 import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStore
-import io.github.xororz.localdream.ui.screens.modelrun.RunBodyPromptPage
 import io.github.xororz.localdream.ui.screens.modelrun.RunBodyPromptStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunBodyResultSaveCoordinator
 import io.github.xororz.localdream.ui.screens.modelrun.RunCleanupImageEditStateHolder
@@ -88,23 +59,18 @@ import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowUltrafixDialogs
 import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationCoordinator
 import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationEffectsHost
-import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationInterruptDialogHost
 import io.github.xororz.localdream.ui.screens.modelrun.RunGenerationStateHolder
-import io.github.xororz.localdream.ui.screens.modelrun.RunPromptHostsCropEditor
-import io.github.xororz.localdream.ui.screens.modelrun.RunPromptHostsMaskDrawingEditors
 import io.github.xororz.localdream.ui.screens.modelrun.RunScreenDialogsStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunScreenHistoryDialogsHost
 import io.github.xororz.localdream.ui.screens.modelrun.RunScreenParameterDialogsHost
+import io.github.xororz.localdream.ui.screens.modelrun.RunTailScreenHost
+import io.github.xororz.localdream.ui.screens.modelrun.RunTailShellStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.ShareParamsStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.modelrun.addRunCleanupEditReferences
-import io.github.xororz.localdream.ui.screens.modelrun.canOfferUltrafixAction
-import io.github.xororz.localdream.ui.screens.modelrun.canOfferUpscaleAction
 import io.github.xororz.localdream.ui.screens.modelrun.clearPrimaryClipboard
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
 import io.github.xororz.localdream.ui.screens.modelrun.fitsUltrafixWindow
-import io.github.xororz.localdream.ui.screens.modelrun.handleRunCleanupCropComplete
-import io.github.xororz.localdream.ui.screens.modelrun.handleRunCleanupInpaintComplete
 import io.github.xororz.localdream.ui.screens.modelrun.initialGenerationTemplate
 import io.github.xororz.localdream.ui.screens.modelrun.launchRunFlowUpscale
 import io.github.xororz.localdream.ui.screens.modelrun.loadRunBodyEmbeddingNames
@@ -112,10 +78,8 @@ import io.github.xororz.localdream.ui.screens.modelrun.readClipboardText
 import io.github.xororz.localdream.ui.screens.modelrun.rememberRunBodyMediaPickers
 import io.github.xororz.localdream.ui.screens.modelrun.resolveLiveShareMode
 import io.github.xororz.localdream.ui.screens.modelrun.runCleanupClearImg2imgState
-import io.github.xororz.localdream.ui.screens.modelrun.saveRunCleanupDrawing
 import io.github.xororz.localdream.ui.screens.modelrun.sendRunCleanupBitmapToImg2img
 import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
-import io.github.xororz.localdream.ui.screens.modelrun.toProgressUiState
 import io.github.xororz.localdream.ui.screens.modelrun.ultrafixTileSize
 import io.github.xororz.localdream.utils.LogCapture
 import io.github.xororz.localdream.utils.ParamShareField
@@ -158,14 +122,12 @@ fun ModelRunScreen(
     val msgMediaPermissionHint = stringResource(R.string.media_permission_hint)
     val msgBackendFailed = stringResource(R.string.backend_failed)
     val msgImportNoParams = stringResource(R.string.import_no_params)
-    val msgImageSaved = stringResource(R.string.image_saved)
     val msgImportApplied = stringResource(R.string.import_applied)
     val msgUpscaleFailed = stringResource(R.string.upscale_failed)
     val msgUltrafixFailed = stringResource(R.string.ultrafix_failed)
     val msgUnknownError = stringResource(R.string.unknown_error)
     val msgSaveFailed = stringResource(R.string.save_failed_detail)
     val msgImg2imgFailed = stringResource(R.string.img2img_failed_detail)
-    val msgPleaseCropFirst = stringResource(R.string.please_crop_first)
     val msgReportSuccess = stringResource(R.string.report_success)
     val msgReportFailed = stringResource(R.string.report_failed)
     val msgNoImageAvailable = stringResource(R.string.no_image_available)
@@ -173,7 +135,6 @@ fun ModelRunScreen(
     val msgHistoryItemUnavailable = stringResource(R.string.history_item_unavailable)
     val msgUltrafixPendingMissing = stringResource(R.string.ultrafix_pending_missing)
     val msgUltrafixTooSmall = stringResource(R.string.ultrafix_imported_too_small)
-    val msgGenerationInterrupted = stringResource(R.string.generation_interrupted)
     val msgRemoteSelectFailed = stringResource(R.string.remote_select_failed)
     // Reaches the screen with the repository already loaded on the normal
     // navigation path; resolves asynchronously after process recreation.
@@ -206,10 +167,6 @@ fun ModelRunScreen(
         )
     }
     val historyState = historySession.state
-    val scrollBehavior =
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
-    val focusManager = LocalFocusManager.current
-    val interactionSource = remember { MutableInteractionSource() }
 
     val view = LocalView.current
     DisposableEffect(view) {
@@ -251,7 +208,6 @@ fun ModelRunScreen(
     val returnedSeed = generationState.returnedSeed
     val backendRestartTrigger = generationState.backendRestartTrigger
     val hasInitialized = generationState.hasInitialized
-    val showInterruptDialog = generationState.isInterruptDialogVisible
 
     // Dialog/panel visibility and history-filter state live in the holder.
     val screenDialogs = remember(modelId) { RunScreenDialogsStateHolder(modelId) }
@@ -295,17 +251,9 @@ fun ModelRunScreen(
         .collectAsState(initial = emptyList())
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
+    val shellState = remember { RunTailShellStateHolder() }
     // Global-gallery handoff (reproduce / send to img2img) runs at most once.
     var galleryHandoffConsumed by remember { mutableStateOf(false) }
-
-    // The prompt fields live on page 0. When the user swipes to the result or
-    // history page the suggestion popup is anchored absolutely and would linger,
-    // so drop focus (which clears the suggestions) as soon as we leave page 0.
-    LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage != 0) {
-            focusManager.clearFocus()
-        }
-    }
 
     val preferences = remember {
         context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -503,15 +451,6 @@ fun ModelRunScreen(
         parameterState.saveAllFields()
     }
 
-    fun applyPreset(preset: GenerationPresetEntity) {
-        parameterState.applyPreset(preset)
-        Toast.makeText(
-            context,
-            context.getString(R.string.run_preset_applied, preset.name),
-            Toast.LENGTH_SHORT,
-        ).show()
-    }
-
     /**
      * Applies the selected fields of recorded [params] to the live controls.
      * Shared by the in-run reproduce dialog and the global-gallery handoff.
@@ -595,18 +534,6 @@ fun ModelRunScreen(
         mediaPermissionHint = msgMediaPermissionHint,
     )
 
-    fun handleExit() {
-        generationCoordinator.cleanup()
-        BackgroundGenerationService.clearCompleteState()
-        navController.popBackStackIfResumed()
-    }
-
-    // Stops the in-flight generation (single or batch) but keeps the backend
-    // and the screen alive, so the user can immediately generate again.
-    fun interruptGeneration() {
-        generationCoordinator.interruptGeneration(msgGenerationInterrupted)
-    }
-
     DisposableEffect(modelId) {
         val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
         val captureEnabled = prefs.getBoolean("enable_log_capture", false)
@@ -617,7 +544,7 @@ fun ModelRunScreen(
             if (captureEnabled) {
                 LogCapture.stopAndPublish()
             }
-            // Safety net for paths that bypass handleExit() (e.g. predictive back
+            // Safety net for paths that bypass the top-bar exit (e.g. predictive back
             // popping the destination while not running).
             BackgroundGenerationService.clearCompleteState()
         }
@@ -792,388 +719,47 @@ fun ModelRunScreen(
         remoteSelectFailedMessage = msgRemoteSelectFailed,
     )
 
-    // Only intercept back while a generation is running: back then offers to
-    // interrupt the generation and stays on the screen (a second back exits).
-    // In idle state the predictive back gesture can show NavHost's peek of
-    // the previous destination.
-    if (isRunning) {
-        BackHandler { generationFlow.requestInterruptDialog() }
-    }
-
-    RunGenerationInterruptDialogHost(
-        visible = showInterruptDialog,
-        onConfirm = {
-            generationFlow.dismissInterruptDialog()
-            interruptGeneration()
+    RunTailScreenHost(
+        shell = shellState,
+        pagerState = pagerState,
+        modelId = modelId,
+        model = model,
+        backendHost = backendHost,
+        isRemote = isRemote,
+        isCheckingBackend = isCheckingBackend,
+        isRunning = isRunning,
+        serviceInProgress = serviceState is GenerationState.Progress,
+        backendReady = backendReady,
+        errorMessage = errorMessage,
+        useImg2img = useImg2img,
+        supportsReferenceEditing = supportsReferenceEditing,
+        remoteHasUpscalers = remoteRepository.upscalerPaths.isNotEmpty(),
+        ultrafixReadiness = ultrafixReadiness,
+        presets = presets,
+        promptField = promptField,
+        negativePromptField = negativePromptField,
+        tagAutocompleteAvailable = tagAutocompleteAvailable,
+        mediaPickers = mediaPickers,
+        generationFlow = generationFlow,
+        generationCoordinator = generationCoordinator,
+        resultFlow = resultFlow,
+        resultSave = resultSave,
+        editFlow = editFlow,
+        parameterState = parameterState,
+        screenDialogs = screenDialogs,
+        historySession = historySession,
+        historyManager = historyManager,
+        historyFilter = historyFilter,
+        pagedHistory = pagedHistory,
+        historyTotalCount = historyTotalCount,
+        recentHistory = recentHistory,
+        displayedFavorite = displayedFavorite,
+        onExit = {
+            generationCoordinator.cleanup()
+            BackgroundGenerationService.clearCompleteState()
+            navController.popBackStackIfResumed()
         },
-        onDismiss = generationFlow::dismissInterruptDialog,
     )
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-            ) {
-                focusManager.clearFocus()
-            },
-    ) {
-        Scaffold(
-            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-            topBar = {
-                LargeTopAppBar(
-                    title = {
-                        // Hide title when collapsed
-                        if (scrollBehavior.state.collapsedFraction < 0.5f) {
-                            Column {
-                                Text(
-                                    text = model?.name ?: "Running Model",
-                                    fontWeight = FontWeight.Normal,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                )
-                                Text(
-                                    text = model?.description ?: "",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                )
-                            }
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = {
-                            if (isRunning) {
-                                generationFlow.requestInterruptDialog()
-                            } else {
-                                handleExit()
-                            }
-                        }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.back),
-                            )
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                    scrollBehavior = scrollBehavior,
-                    actions = {
-                        Row {
-                            val tabs = listOf(
-                                stringResource(R.string.prompt_tab),
-                                stringResource(R.string.result_tab),
-                                stringResource(R.string.history_tab),
-                            )
-                            tabs.forEachIndexed { index, label ->
-                                val selected = pagerState.currentPage == index
-                                TextButton(
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            focusManager.clearFocus()
-                                            pagerState.animateScrollToPage(index)
-                                        }
-                                    },
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    ),
-                                ) {
-                                    Text(label)
-                                }
-                            }
-                        }
-                    },
-                )
-            },
-        ) { paddingValues ->
-            if (model == null && isRemote && !isCheckingBackend) {
-                // Process recreation with the host unreachable (or the model
-                // removed from it): the catalog re-fetch failed, so there is
-                // no model to render. Show an explicit state instead of an
-                // empty scaffold.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.remote_banner_offline),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (model != null) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                        // Mark the Scaffold insets (incl. the navigation bar) as
-                        // consumed so the prompt page's imePadding only reserves the
-                        // remaining IME height, instead of double-counting the nav
-                        // bar and leaving a background strip above the keyboard.
-                        .consumeWindowInsets(paddingValues),
-                ) { page ->
-                    when (page) {
-                        0 -> RunBodyPromptPage(
-                            isCheckingBackend = isCheckingBackend,
-                            intermediateImageVisible = resultState.intermediateImage == null,
-                            useImg2img = useImg2img,
-                            supportsReferenceEditing = supportsReferenceEditing,
-                            showReferenceEditMenu = editState.showReferenceEditMenu,
-                            canAddReferences = editState.canAddReferences,
-                            promptField = promptField,
-                            negativePromptField = negativePromptField,
-                            tagAutocompleteAvailable = tagAutocompleteAvailable,
-                            presets = presets,
-                            isRunning = isRunning,
-                            isFixedCanvas = model?.usesFixedCanvas == true,
-                            aspectRatio = aspectRatio,
-                            width = currentWidth,
-                            height = currentHeight,
-                            steps = steps,
-                            cfg = cfg,
-                            batchCounts = batchCounts,
-                            denoiseStrength = denoiseStrength,
-                            seed = seed,
-                            scheduler = scheduler,
-                            serviceInProgress = serviceState is GenerationState.Progress,
-                            isUpscaling = resultState.isUpscaling,
-                            isUltrafixPreparing = resultState.isUltrafixPreparing,
-                            backendReady = backendReady,
-                            hasPendingImage = editState.hasSelectedImage,
-                            imageEncodeDone = editState.base64EncodeDone,
-                            errorMessage = errorMessage,
-                            progressState = generationState.toProgressUiState(batchCounts),
-                            intermediatePreview = resultState.intermediateImage,
-                            editState = editState,
-                            onOpenReferenceEditMenu = editFlow::openReferenceEditMenu,
-                            onDismissReferenceEditMenu = editFlow::dismissReferenceEditMenu,
-                            onSelectImageClick = mediaPickers::onSelectImageClick,
-                            onAddEditReferencesClick = mediaPickers::onAddEditReferencesClick,
-                            onOpenAdvancedSettings = screenDialogs::openAdvancedSettings,
-                            onApplyPreset = { preset -> applyPreset(preset) },
-                            onParameterChipClick = screenDialogs::onParameterChipClick,
-                            onGenerate = {
-                                generationCoordinator.startBatchGeneration(
-                                    backendHost = backendHost,
-                                    supportsReferenceEditing = supportsReferenceEditing,
-                                    usesFixedCanvas = model?.usesFixedCanvas == true,
-                                    runOnCpu = model?.runOnCpu ?: false,
-                                )
-                            },
-                            onDismissError = generationFlow::dismissError,
-                            onStop = { interruptGeneration() },
-                            onRemoveBaseImage = {
-                                if (supportsReferenceEditing) {
-                                    editFlow.clearBaseImage()
-                                } else {
-                                    clearImg2imgState()
-                                }
-                            },
-                            onDrawClick = editFlow::openDrawEditor,
-                            onCreateMaskClick = {
-                                if (!editFlow.openInpaintEditor()) {
-                                    Toast.makeText(
-                                        context,
-                                        msgPleaseCropFirst,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            },
-                            onEditMaskClick = {
-                                editFlow.openInpaintEditor(requireExistingMask = true)
-                            },
-                            onClearMask = editFlow::clearMask,
-                            onRemoveReference = editFlow::removeReferenceAt,
-                        )
-
-                        1 -> ModelRunResultPage(
-                            currentBitmap = resultState.currentImage,
-                            imageVersion = resultState.imageVersion,
-                            generationParams = resultState.generationParams,
-                            recentHistory = recentHistory,
-                            showReportButton = BuildConfig.FLAVOR == "filter",
-                            // Upscaling is only offered for the NPU runtime and resolutions <= 1024.
-                            // A CPU diffusion backend never initializes the QNN
-                            // runtime, so its /upscale cannot load the .bin
-                            // upscaler; that holds for the host's backend too.
-                            // Remote mode additionally needs an upscaler
-                            // installed on the host.
-                            showUpscaleButton = canOfferUpscaleAction(
-                                runOnCpu = model.runOnCpu,
-                                isRemote = isRemote,
-                                remoteHasUpscalers = remoteRepository.upscalerPaths.isNotEmpty(),
-                                params = resultState.generationParams,
-                            ),
-                            upscaleEnabled = !isRunning && resultState.resultActionsIdle,
-                            // Ultrafix takes over where upscaling stops: SDXL
-                            // only (SD1.5 quality was not worth it), restricted
-                            // to DMD2-class few-step checkpoints (detected via
-                            // cfg = 1 - the inversion/injection recipe is tuned
-                            // for that regime), image larger than the upscale
-                            // ceiling, every UNet/VAE tile fitting inside the
-                            // shorter edge, and a backend started with its VAE
-                            // encoder (useImg2img).
-                            showUltrafixButton = canOfferUltrafixAction(
-                                useImg2img = useImg2img,
-                                isSdxl = model.isSdxl,
-                                cfg = cfg,
-                                params = resultState.generationParams,
-                                canvasWidth = currentWidth,
-                                canvasHeight = currentHeight,
-                            ),
-                            ultrafixEnabled = !isRunning && resultState.resultActionsIdle,
-                            // Explicit import card on the result tab: open the
-                            // import flow when prerequisites hold, otherwise
-                            // explain what is missing (and offer a one-tap CFG
-                            // fix when that is the only blocker).
-                            ultrafixImportEnabled = !isRunning && resultState.resultActionsIdle,
-                            onImportUltrafixClick = {
-                                resultFlow.onImportUltrafixClick(ultrafixReadiness)
-                            },
-                            isFavorite = if (resultState.currentDisplayedHistoryId != null) {
-                                displayedFavorite
-                            } else {
-                                null
-                            },
-                            onFavoriteClick = {
-                                val id = resultFlow.state.currentDisplayedHistoryId
-                                val current = displayedFavorite
-                                if (id != null && current != null) {
-                                    scope.launch(Dispatchers.IO) {
-                                        historyManager.setFavorite(id, !current)
-                                    }
-                                }
-                            },
-                            onReportClick = resultFlow::onReportClick,
-                            onUpscaleClick = resultFlow::openUpscalerDialog,
-                            onUltrafixClick = resultFlow::openUltrafixConfirmDialog,
-                            onSaveClick = { bitmap ->
-                                resultSave.saveWithToasts(bitmap, msgImageSaved)
-                            },
-                            onPreviewClick = resultFlow::onPreviewClick,
-                            onShowParameters = resultFlow::onShowParametersClick,
-                            onHistoryThumbClick = { item ->
-                                scope.launch {
-                                    val bitmap = withContext(Dispatchers.IO) {
-                                        BitmapFactory.decodeFile(item.imageFile.absolutePath)
-                                    }
-                                    if (bitmap != null) {
-                                        resultFlow.onHistoryResultShown(
-                                            bitmap = bitmap,
-                                            params = item.params,
-                                            modelId = item.modelId,
-                                            historyId = item.id,
-                                        )
-                                    }
-                                }
-                            },
-                            onGoToGenerate = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(0)
-                                }
-                            },
-                        )
-
-                        2 -> ModelRunHistoryPage(
-                            historyFilter = historyFilter,
-                            currentModelId = modelId,
-                            pagedItems = pagedHistory,
-                            totalCount = historyTotalCount,
-                            isSelectionMode = historyState.isSelectionMode,
-                            selectedIds = historyState.selectedIds,
-                            isBatchSaving = historyState.isBatchSaving,
-                            onFilterChange = screenDialogs::updateHistoryFilter,
-                            onShowFilterSheet = screenDialogs::openHistoryFilter,
-                            onItemClick = historySession::onHistoryItemClick,
-                            onItemLongClick = historySession::onHistoryItemLongClick,
-                            onExitSelection = historySession::exitSelection,
-                            onToggleSelectAll = {
-                                // Select-all covers every match via an id query,
-                                // not only the loaded pages.
-                                historySession.toggleSelectAll(historyFilter, historyTotalCount)
-                            },
-                            onBatchSave = historySession::requestBatchSave,
-                            onBatchDelete = historySession::requestBatchDelete,
-                        )
-                    }
-                }
-            }
-        }
-        RunPromptHostsCropEditor(
-            visible = editState.showCropScreen,
-            imageUri = editState.imageUriForCrop,
-            usesFixedCanvas = model?.usesFixedCanvas == true,
-            aspectRatio = aspectRatio,
-            currentWidth = currentWidth,
-            currentHeight = currentHeight,
-            onCropComplete = { bitmap, rect ->
-                handleRunCleanupCropComplete(
-                    context = context,
-                    scope = scope,
-                    editFlow = editFlow,
-                    bitmap = bitmap,
-                    rect = rect,
-                    usesFixedCanvas = model?.usesFixedCanvas == true,
-                    aspectRatio = aspectRatio,
-                    currentWidth = currentWidth,
-                    currentHeight = currentHeight,
-                    saveFailedMessage = msgSaveFailed,
-                    unknownErrorMessage = msgUnknownError,
-                )
-            },
-            onCancel = editFlow::cancelCrop,
-        )
-        RunPromptHostsMaskDrawingEditors(
-            croppedBitmap = editState.croppedBitmap,
-            maskBitmap = editState.maskBitmap,
-            isInpaintMode = editState.isInpaintMode,
-            savedPathHistory = editState.savedPathHistory,
-            savedMaskInverted = editState.savedMaskInverted,
-            showInpaintScreen = editState.showInpaintScreen,
-            showDrawScreen = editState.showDrawScreen,
-            onInpaintComplete = { maskBase64, maskBmp, pathHistory, maskInverted ->
-                handleRunCleanupInpaintComplete(
-                    context = context,
-                    scope = scope,
-                    editFlow = editFlow,
-                    maskBase64 = maskBase64,
-                    maskBmp = maskBmp,
-                    pathHistory = pathHistory,
-                    maskInverted = maskInverted,
-                    currentWidth = currentWidth,
-                    currentHeight = currentHeight,
-                    saveFailedMessage = msgSaveFailed,
-                    unknownErrorMessage = msgUnknownError,
-                )
-            },
-            onInpaintCancel = editFlow::cancelInpaintEditor,
-            onDrawingSaved = { sketchedBitmap, drawing ->
-                saveRunCleanupDrawing(
-                    context = context,
-                    editFlow = editFlow,
-                    sketchedBitmap = sketchedBitmap,
-                    drawing = drawing,
-                    currentWidth = currentWidth,
-                    currentHeight = currentHeight,
-                )
-            },
-            onDrawCancel = editFlow::cancelDrawEditor,
-        )
-    }
 
     RunFlowResultOverlays(
         reportVisible = resultState.showReportDialog,
