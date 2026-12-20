@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -34,8 +36,8 @@ android {
         minSdk = 28
 //        minSdk = 31
         targetSdk = 37
-        versionCode = 77
-        versionName = "3.1.0"
+        versionCode = 78
+        versionName = "3.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -47,14 +49,29 @@ android {
         }
     }
 
-    val releaseStoreFile = file(project.findProperty("RELEASE_STORE_FILE") as String? ?: "keystore.jks")
+    // Release signing is loaded from the ignored root file keystore.properties
+    // (storeFile/storePassword/keyAlias/keyPassword). -PRELEASE_* Gradle
+    // properties still override it for CI or one-off builds. Never commit the
+    // keystore or its passwords.
+    val signingProperties = Properties().apply {
+        val file = rootProject.file("keystore.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+    fun signingValue(key: String, gradleProperty: String): String? = signingProperties.getProperty(key) ?: project.findProperty(gradleProperty) as String?
+    val releaseStoreFile = rootProject.file(
+        signingValue("storeFile", "RELEASE_STORE_FILE") ?: ".signing/release-signing.jks",
+    )
 
     signingConfigs {
         create("release") {
             storeFile = releaseStoreFile
-            storePassword = project.findProperty("RELEASE_STORE_PASSWORD") as String?
-            keyAlias = project.findProperty("RELEASE_KEY_ALIAS") as String?
-            keyPassword = project.findProperty("RELEASE_KEY_PASSWORD") as String?
+            storePassword = signingValue("storePassword", "RELEASE_STORE_PASSWORD")
+            keyAlias = signingValue("keyAlias", "RELEASE_KEY_ALIAS")
+            keyPassword = signingValue("keyPassword", "RELEASE_KEY_PASSWORD")
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = false
         }
     }
 

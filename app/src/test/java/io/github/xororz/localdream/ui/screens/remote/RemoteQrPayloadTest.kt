@@ -46,7 +46,7 @@ class RemoteQrPayloadTest {
     @Test
     fun parse_rejectsNonHostQrContent() {
         listOf(
-            "https://github.com/Space-Astra/Neo-laocal-dream",
+            "https://github.com/Space-Astra/Neo-local-dream",
             "WIFI:T:WPA;S:home;P:secret;;",
             "hello world",
             "192.168.1.20:8808/extra",

@@ -22,7 +22,7 @@ _Also supports CPU/GPU inference_
 - **上游项目 / Original upstream**: https://github.com/xororz/local-dream
 - **上游文档 / Guide**: https://ld.chino.icu
 
-安装包为 `arm64-v8a`（Android 9+），由本机自签发布密钥签名；与上游官方版签名不同，如已安装其他签名版本请先卸载并备份数据。当前版本没有在真机上做运行时冒烟，安装前请自行评估。
+安装包为 `arm64-v8a`（Android 9+），由本项目的正式 release 签名密钥签名（`.signing/release-signing.jks`，RSA 3072，APK Signature Scheme v3；`./gradlew assembleBasicRelease assembleFilterRelease` 会自动读取不入库的 `keystore.properties`，密钥与口令均不入库，字段模板见 `keystore.properties.example`）。这是本维护分支自己的正式 Android 发布签名，**不是** Google Play 或上游官方签名；与上游官方版签名不同，如已安装其他签名版本请先卸载并备份数据。当前版本没有在真机上做运行时冒烟，安装前请自行评估。
 
 ## About this Repo
 
