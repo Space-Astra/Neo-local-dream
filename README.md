@@ -13,8 +13,8 @@ _Also supports CPU/GPU inference_
 
 ## 下载与项目地址 / Project & Downloads
 
-- **项目地址（本维护分支）**: https://github.com/Space-Astra/Neo-laocal-dream
-- **应用下载（GitHub Releases）**: https://github.com/Space-Astra/Neo-laocal-dream/releases
+- **项目地址（本维护分支）**: https://github.com/Space-Astra/Neo-local-dream
+- **应用下载（GitHub Releases）**: https://github.com/Space-Astra/Neo-local-dream/releases
 - **魔搭社区（ModelScope）相关模型下载**:
   - Stable Diffusion 1.5: https://modelscope.cn/models/AI-ModelScope/stable-diffusion-v1-5
   - Stable Diffusion XL: https://modelscope.cn/models/AI-ModelScope/stable-diffusion-xl-base-1.0
