@@ -1,13 +1,28 @@
 <div align="center">
 
-# Local Dream <img src="./assets/icon.png" width="32" alt="Local Dream">
+# N:Local Dream <img src="./assets/icon.png" width="32" alt="N:Local Dream">
 
 **Android Stable Diffusion with Snapdragon NPU acceleration**  
 _Also supports CPU/GPU inference_
 
+**N:Local Dream** is the maintained fork of Local Dream by [Space-Astra](https://github.com/Space-Astra), with the Phase 3 workbench refactor, UltraFix / upscaler / gallery hand-off improvements, and host QR + built-in controller QR scanner.
+
 <img src="./assets/demo1.jpg" alt="App Demo" width="800">
 
 </div>
+
+## 下载与项目地址 / Project & Downloads
+
+- **项目地址（本维护分支）**: https://github.com/Space-Astra/Neo-laocal-dream
+- **应用下载（GitHub Releases）**: https://github.com/Space-Astra/Neo-laocal-dream/releases
+- **魔搭社区（ModelScope）相关模型下载**:
+  - Stable Diffusion 1.5: https://modelscope.cn/models/AI-ModelScope/stable-diffusion-v1-5
+  - Stable Diffusion XL: https://modelscope.cn/models/AI-ModelScope/stable-diffusion-xl-base-1.0
+  - Real-ESRGAN: https://modelscope.cn/models/AI-ModelScope/Real-ESRGAN
+- **上游项目 / Original upstream**: https://github.com/xororz/local-dream
+- **上游文档 / Guide**: https://ld.chino.icu
+
+安装包为 `arm64-v8a`（Android 9+），由本机自签发布密钥签名；与上游官方版签名不同，如已安装其他签名版本请先卸载并备份数据。当前版本没有在真机上做运行时冒烟，安装前请自行评估。
 
 ## About this Repo
 
