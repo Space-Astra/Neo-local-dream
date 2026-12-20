@@ -1,7 +1,8 @@
 package io.github.xororz.localdream.data
 
 import android.content.Context
-import android.os.Build
+import io.github.xororz.localdream.data.model.DeviceSoc
+import io.github.xororz.localdream.data.model.SocRules
 import java.io.File
 
 /**
@@ -16,19 +17,9 @@ object DitEngine {
     const val ENGINE_LIB = "libdit_engine.so"
     const val CONVROT_DIT = "dit-convrot.safetensors"
 
-    private const val FIRST_SUPPORTED_PART_NUMBER = 8550
-    private const val FIRST_V79_PART_NUMBER = 8750
+    fun isSupportedDevice(): Boolean = SocRules.isDitCapableSoc(DeviceSoc.current())
 
-    private fun partNumber(): Int {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0
-        val soc = Build.SOC_MODEL.uppercase()
-        if (!soc.startsWith("SM")) return 0
-        return soc.drop(2).takeWhile { it.isDigit() }.toIntOrNull() ?: 0
-    }
-
-    fun isSupportedDevice(): Boolean = partNumber() >= FIRST_SUPPORTED_PART_NUMBER
-
-    fun usesConvRotWeights(): Boolean = partNumber() in FIRST_SUPPORTED_PART_NUMBER until FIRST_V79_PART_NUMBER
+    fun usesConvRotWeights(): Boolean = SocRules.usesConvRotWeights(DeviceSoc.current())
 
     /** Directory holding the engine, i.e. the app's native library directory. */
     fun dir(context: Context): File = File(context.applicationInfo.nativeLibraryDir)
