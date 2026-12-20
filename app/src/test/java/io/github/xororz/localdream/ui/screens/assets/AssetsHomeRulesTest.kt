@@ -99,6 +99,38 @@ class AssetsHomeRulesTest {
     }
 
     @Test
+    fun assetsHomeStorageSegments_matchManagedTotalAfterDedupAndIncludeCleanableTemp() {
+        val overview = StorageOverview(
+            modelsBytes = 1000L,
+            savedByDedupBytes = 250L,
+            upscalersBytes = 50L,
+            historyBytes = 40L,
+            embeddingsBytes = 30L,
+            lorasBytes = 20L,
+            tagDictBytes = 10L,
+            modelCacheBytes = 100L,
+            appCacheBytes = 5L,
+            cleanableTempBytes = 300L,
+        )
+
+        val segments = assetsHomeStorageSegments(overview)
+
+        assertEquals(
+            listOf(
+                AssetsHomeStorageSegmentKind.MODELS to 750L,
+                AssetsHomeStorageSegmentKind.UPSCALERS to 50L,
+                AssetsHomeStorageSegmentKind.HISTORY to 40L,
+                AssetsHomeStorageSegmentKind.ADDONS to 60L,
+                AssetsHomeStorageSegmentKind.CACHES to 405L,
+            ),
+            segments.map { it.kind to it.bytes },
+        )
+        assertEquals(1305L, overview.totalManagedBytes)
+        assertEquals(overview.totalManagedBytes, segments.sumOf { it.bytes })
+        assertEquals(1.0, segments.sumOf { it.fraction.toDouble() }, 0.00001)
+    }
+
+    @Test
     fun assetsHomeStorageSegments_zeroOverview_usesFiniteFractionsAndHidesSlices() {
         val segments = assetsHomeStorageSegments(StorageOverview())
 

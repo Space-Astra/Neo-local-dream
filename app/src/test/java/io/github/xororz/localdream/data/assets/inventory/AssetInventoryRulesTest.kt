@@ -327,6 +327,36 @@ class AssetInventoryRulesTest {
                 appCacheBytes = 5L,
             ),
         )
+        assertEquals(
+            1305L,
+            AssetInventoryRules.totalManagedBytes(
+                modelsBytes = 1000L,
+                savedByDedupBytes = 250L,
+                modelCacheBytes = 100L,
+                upscalersBytes = 50L,
+                historyBytes = 40L,
+                embeddingsBytes = 30L,
+                lorasBytes = 20L,
+                tagDictBytes = 10L,
+                appCacheBytes = 5L,
+                cleanableTempBytes = 300L,
+            ),
+        )
+        assertEquals(
+            0L,
+            AssetInventoryRules.totalManagedBytes(
+                modelsBytes = 0L,
+                savedByDedupBytes = 0L,
+                modelCacheBytes = 0L,
+                upscalersBytes = 0L,
+                historyBytes = 0L,
+                embeddingsBytes = 0L,
+                lorasBytes = 0L,
+                tagDictBytes = 0L,
+                appCacheBytes = 0L,
+                cleanableTempBytes = -50L,
+            ),
+        )
     }
 
     @Test

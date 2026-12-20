@@ -45,19 +45,26 @@ data class AssetsHomeStorageSegment(
 
 private const val ASSETS_HOME_MIN_SEGMENT_FRACTION = 0.008f
 
-/** Builds the storage bar slices/legend entries in their fixed display order. */
+/**
+ * Builds the storage bar slices/legend entries in their fixed display order.
+ * Slices use the same net buckets as [StorageOverview.totalManagedBytes]:
+ * shared-weight savings are subtracted from the Models slice, and cleanable
+ * temporary files are part of Caches, so the legend always adds up to the
+ * "Managed" total shown in the header.
+ */
 fun assetsHomeStorageSegments(overview: StorageOverview): List<AssetsHomeStorageSegment> {
+    val modelsBytes = (overview.modelsBytes - overview.savedByDedupBytes).coerceAtLeast(0L)
     val addonsBytes = overview.embeddingsBytes + overview.lorasBytes + overview.tagDictBytes
     val cachesBytes = overview.modelCacheBytes + overview.appCacheBytes + overview.cleanableTempBytes
     val totalBytes = (
-        overview.modelsBytes +
+        modelsBytes +
             overview.upscalersBytes +
             overview.historyBytes +
             addonsBytes +
             cachesBytes
         ).coerceAtLeast(1L)
     return listOf(
-        AssetsHomeStorageSegmentKind.MODELS to overview.modelsBytes,
+        AssetsHomeStorageSegmentKind.MODELS to modelsBytes,
         AssetsHomeStorageSegmentKind.UPSCALERS to overview.upscalersBytes,
         AssetsHomeStorageSegmentKind.HISTORY to overview.historyBytes,
         AssetsHomeStorageSegmentKind.ADDONS to addonsBytes,

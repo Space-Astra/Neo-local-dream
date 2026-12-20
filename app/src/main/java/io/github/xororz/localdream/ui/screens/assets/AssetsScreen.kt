@@ -22,6 +22,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.xororz.localdream.R
 import io.github.xororz.localdream.data.PresetRepository
 import io.github.xororz.localdream.data.TagAutocompleteRepository
@@ -49,8 +50,12 @@ fun AssetsScreen(
 
     val dialogState = remember { AssetsHomeStateHolder() }
 
-    LaunchedEffect(Unit) {
-        inventoryRepo.ensureLoaded()
+    // Rescan whenever the Assets screen resumes (first entry, returning from
+    // generation/model pages, or coming back from background) so storage
+    // numbers never stay stuck on a stale snapshot.
+    LifecycleResumeEffect(inventoryRepo) {
+        scope.launch { inventoryRepo.refresh() }
+        onPauseOrDispose { }
     }
 
     LaunchedEffect(downloadState) {

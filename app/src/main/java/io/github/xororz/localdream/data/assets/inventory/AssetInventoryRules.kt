@@ -67,9 +67,10 @@ internal object AssetInventoryRules {
         lorasBytes: Long,
         tagDictBytes: Long,
         appCacheBytes: Long,
+        cleanableTempBytes: Long = 0L,
     ): Long = (modelsBytes - savedByDedupBytes).coerceAtLeast(0L) +
         modelCacheBytes + upscalersBytes + historyBytes +
-        embeddingsBytes + lorasBytes + tagDictBytes + appCacheBytes
+        embeddingsBytes + lorasBytes + tagDictBytes + appCacheBytes + cleanableTempBytes.coerceAtLeast(0L)
 
     fun totalCleanableBytes(
         cleanableTempBytes: Long,

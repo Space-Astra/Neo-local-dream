@@ -60,6 +60,7 @@ data class StorageOverview(
             lorasBytes = lorasBytes,
             tagDictBytes = tagDictBytes,
             appCacheBytes = appCacheBytes,
+            cleanableTempBytes = cleanableTempBytes,
         )
 
     val totalCleanableBytes: Long
