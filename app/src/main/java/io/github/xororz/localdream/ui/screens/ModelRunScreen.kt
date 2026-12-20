@@ -3,7 +3,6 @@ package io.github.xororz.localdream.ui.screens
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Rect as AndroidRect
 import android.net.Uri
 import android.widget.Toast
@@ -14,17 +13,13 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -34,11 +29,8 @@ import io.github.xororz.localdream.data.HistoryFilter
 import io.github.xororz.localdream.data.HistoryItem
 import io.github.xororz.localdream.data.HistoryManager
 import io.github.xororz.localdream.data.ModelRepository
-import io.github.xororz.localdream.data.PatchScanner
 import io.github.xororz.localdream.data.PresetRepository
 import io.github.xororz.localdream.data.RemoteRepository
-import io.github.xororz.localdream.data.Resolution
-import io.github.xororz.localdream.data.TagAutocompleteRepository
 import io.github.xororz.localdream.data.UpscalerRepository
 import io.github.xororz.localdream.navigation.popBackStackIfResumed
 import io.github.xororz.localdream.service.BackendService
@@ -47,13 +39,11 @@ import io.github.xororz.localdream.service.BackgroundGenerationService.Generatio
 import io.github.xororz.localdream.ui.components.BlockingProgressOverlay
 import io.github.xororz.localdream.ui.screens.modelrun.EditReferenceSelection
 import io.github.xororz.localdream.ui.screens.modelrun.GalleryRunAction
-import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterState
-import io.github.xororz.localdream.ui.screens.modelrun.GenerationParameterStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.HistorySessionStore
-import io.github.xororz.localdream.ui.screens.modelrun.RunBodyPromptStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunBodyResultSaveCoordinator
 import io.github.xororz.localdream.ui.screens.modelrun.RunCleanupImageEditStateHolder
+import io.github.xororz.localdream.ui.screens.modelrun.RunCoreEffectsHost
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultOverlays
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowResultStateHolder
 import io.github.xororz.localdream.ui.screens.modelrun.RunFlowUltrafixDialogs
@@ -65,31 +55,20 @@ import io.github.xororz.localdream.ui.screens.modelrun.RunScreenHistoryDialogsHo
 import io.github.xororz.localdream.ui.screens.modelrun.RunScreenParameterDialogsHost
 import io.github.xororz.localdream.ui.screens.modelrun.RunTailScreenHost
 import io.github.xororz.localdream.ui.screens.modelrun.RunTailShellStateHolder
-import io.github.xororz.localdream.ui.screens.modelrun.ShareParamsStateHolder
-import io.github.xororz.localdream.ui.screens.modelrun.ULTRAFIX_PENDING_FILE
 import io.github.xororz.localdream.ui.screens.modelrun.addRunCleanupEditReferences
-import io.github.xororz.localdream.ui.screens.modelrun.clearPrimaryClipboard
 import io.github.xororz.localdream.ui.screens.modelrun.evaluateUltrafixReadiness
 import io.github.xororz.localdream.ui.screens.modelrun.fitsUltrafixWindow
 import io.github.xororz.localdream.ui.screens.modelrun.initialGenerationTemplate
 import io.github.xororz.localdream.ui.screens.modelrun.launchRunFlowUpscale
-import io.github.xororz.localdream.ui.screens.modelrun.loadRunBodyEmbeddingNames
-import io.github.xororz.localdream.ui.screens.modelrun.readClipboardText
 import io.github.xororz.localdream.ui.screens.modelrun.rememberRunBodyMediaPickers
-import io.github.xororz.localdream.ui.screens.modelrun.resolveLiveShareMode
+import io.github.xororz.localdream.ui.screens.modelrun.rememberRunCoreInputs
 import io.github.xororz.localdream.ui.screens.modelrun.runCleanupClearImg2imgState
 import io.github.xororz.localdream.ui.screens.modelrun.sendRunCleanupBitmapToImg2img
-import io.github.xororz.localdream.ui.screens.modelrun.shouldApplyGalleryHandoff
 import io.github.xororz.localdream.ui.screens.modelrun.ultrafixTileSize
-import io.github.xororz.localdream.utils.LogCapture
 import io.github.xororz.localdream.utils.ParamShareField
 import io.github.xororz.localdream.utils.saveImageFromFile
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @SuppressLint("DefaultLocale")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -122,7 +101,6 @@ fun ModelRunScreen(
     val msgMediaPermissionHint = stringResource(R.string.media_permission_hint)
     val msgBackendFailed = stringResource(R.string.backend_failed)
     val msgImportNoParams = stringResource(R.string.import_no_params)
-    val msgImportApplied = stringResource(R.string.import_applied)
     val msgUpscaleFailed = stringResource(R.string.upscale_failed)
     val msgUltrafixFailed = stringResource(R.string.ultrafix_failed)
     val msgUnknownError = stringResource(R.string.unknown_error)
@@ -131,10 +109,6 @@ fun ModelRunScreen(
     val msgReportSuccess = stringResource(R.string.report_success)
     val msgReportFailed = stringResource(R.string.report_failed)
     val msgNoImageAvailable = stringResource(R.string.no_image_available)
-    val msgImageLoadFailed = stringResource(R.string.image_load_failed)
-    val msgHistoryItemUnavailable = stringResource(R.string.history_item_unavailable)
-    val msgUltrafixPendingMissing = stringResource(R.string.ultrafix_pending_missing)
-    val msgUltrafixTooSmall = stringResource(R.string.ultrafix_imported_too_small)
     val msgRemoteSelectFailed = stringResource(R.string.remote_select_failed)
     // Reaches the screen with the repository already loaded on the normal
     // navigation path; resolves asynchronously after process recreation.
@@ -145,11 +119,6 @@ fun ModelRunScreen(
     }
     val supportsReferenceEditing = model?.ditKind == "klein" ||
         model?.ditKind == "qwen21"
-    LaunchedEffect(Unit) {
-        if (!isRemote) {
-            modelRepository.ensureLoaded()
-        }
-    }
     val historyManager = remember { HistoryManager(context) }
     val historySession = remember(historyManager, context, scope) {
         HistorySessionStateHolder(
@@ -167,12 +136,6 @@ fun ModelRunScreen(
         )
     }
     val historyState = historySession.state
-
-    val view = LocalView.current
-    DisposableEffect(view) {
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
 
     // Result/output state and result-action dialogs live in the holder; the
     // snapshot below is read-only Compose state for the screen body.
@@ -229,13 +192,6 @@ fun ModelRunScreen(
         .collectAsState(initial = emptyList())
     val knownSizes by remember { historyManager.observeKnownSizes() }
         .collectAsState(initial = emptyList())
-    // Share/import preference flows feed the state holder created below.
-    val shareUseBase64 by remember { generationPreferences.observeShareUseBase64() }
-        .collectAsState(initial = true)
-    val shareClearClipboardOnImport by remember {
-        generationPreferences.observeShareClearClipboardOnImport()
-    }.collectAsState(initial = true)
-
     // Prompt image-edit slice: crop, inpaint mask, drawing overlay, native-edit
     // references and their editor flags live in the holder; `editState` is the
     // read-only Compose snapshot and every write goes through editFlow.
@@ -252,109 +208,27 @@ fun ModelRunScreen(
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
     val shellState = remember { RunTailShellStateHolder() }
-    // Global-gallery handoff (reproduce / send to img2img) runs at most once.
-    var galleryHandoffConsumed by remember { mutableStateOf(false) }
-
-    val preferences = remember {
-        context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-    }
-    // Both settings can only change on the model list screen, so a snapshot
-    // taken once per screen entry is enough; re-reading on every recomposition
-    // would hit SharedPreferences in the hottest path of this composable.
-    // In remote mode the img2img capability is the host's, not this device's.
-    val localUseImg2img = remember { preferences.getBoolean("use_img2img", true) }
-    val useImg2img = if (isRemote) remoteRepository.useImg2img else localUseImg2img
-    val enableTagAutocomplete = remember { preferences.getBoolean("enable_tag_autocomplete", true) }
-    val tagSuggestionCount = 128
-    val tagAutocompleteRepository = remember { TagAutocompleteRepository.getInstance(context) }
-    val tagDictState by tagAutocompleteRepository.state.collectAsState()
-    val tagAutocompleteAvailable = enableTagAutocomplete && tagDictState.mainImported
-
-    LaunchedEffect(tagAutocompleteAvailable) {
-        if (tagAutocompleteAvailable) {
-            tagAutocompleteRepository.warmUp()
-        }
-    }
-
-    // Imported textual-inversion embeddings (filename stems) and their
-    // suggestion ranking live in the prompt state holder; refreshed whenever
-    // either prompt field gains focus so newly-imported embeddings show up
-    // without re-entering the screen.
-    val promptBody = remember {
-        RunBodyPromptStateHolder(
-            loadEmbeddingNames = { loadRunBodyEmbeddingNames(context) },
-        )
-    }
-    val promptField = rememberPromptFieldController(
-        repository = tagAutocompleteRepository,
-        suggestionCount = tagSuggestionCount,
-        embeddingSuggestionsFor = { promptBody.embeddingSuggestionsFor(it) },
+    // Core inputs (tag/prompt controllers, parameters, share/import and their
+    // cross-domain actions) live in the core coordinator; the aliases below
+    // keep the existing host wiring and parameter read sites thin.
+    val core = rememberRunCoreInputs(
+        modelId = modelId,
+        scope = scope,
+        generationPreferences = generationPreferences,
+        isRemote = isRemote,
+        remoteUseImg2img = remoteRepository.useImg2img,
+        usesFixedCanvas = model?.usesFixedCanvas == true,
+        runOnCpu = model?.runOnCpu == true,
+        isDit = model?.isDit == true,
     )
-    val negativePromptField = rememberPromptFieldController(
-        repository = tagAutocompleteRepository,
-        suggestionCount = tagSuggestionCount,
-        embeddingSuggestionsFor = { promptBody.embeddingSuggestionsFor(it) },
-    )
-    promptField.autocompleteAvailable = tagAutocompleteAvailable
-    negativePromptField.autocompleteAvailable = tagAutocompleteAvailable
+    val promptField = core.promptField
+    val negativePromptField = core.negativePromptField
+    val parameterState = core.parameters
+    val shareParamsHolder = core.shareParams
+    val useImg2img = core.useImg2img
+    val tagAutocompleteAvailable = core.tagAutocompleteAvailable
 
-    // Prompt-page generation parameters belong to this holder. The local
-    // delegates below are thin Compose bridges so the many existing prompt-page
-    // read sites keep working; every write that needs normalization or
-    // persistence goes through the holder's methods.
-    val parameterState = remember(modelId) {
-        val initialSize = defaultGenerationSize(
-            model?.usesFixedCanvas == true,
-            model?.runOnCpu == true,
-            model?.isDit == true,
-        )
-        GenerationParameterStateHolder(
-            scope = scope,
-            persistAllFields = { snapshot ->
-                generationPreferences.saveAllFields(
-                    modelId = modelId,
-                    prompt = snapshot.prompt,
-                    negativePrompt = snapshot.negativePrompt,
-                    steps = snapshot.steps,
-                    cfg = snapshot.cfg,
-                    seed = snapshot.seed,
-                    width = snapshot.width,
-                    height = snapshot.height,
-                    denoiseStrength = snapshot.denoiseStrength,
-                    useOpenCL = snapshot.useOpenCl,
-                    batchCounts = snapshot.batchCounts,
-                    scheduler = snapshot.scheduler,
-                    aspectRatio = snapshot.aspectRatio,
-                )
-            },
-            initial = GenerationParameterState(
-                width = initialSize,
-                height = initialSize,
-            ),
-            promptText = { promptField.text },
-            negativePromptText = { negativePromptField.text },
-            replacePrompt = { promptField.replaceText(it) },
-            replaceNegativePrompt = { negativePromptField.replaceText(it) },
-            persistUltrafix = { ultrafix ->
-                generationPreferences.saveUltrafixParams(
-                    modelId,
-                    ultrafix.steps,
-                    ultrafix.denoiseSteps,
-                    ultrafix.qualityDenoise,
-                )
-            },
-            persistResolution = { width, height ->
-                generationPreferences.saveResolution(modelId, width, height)
-            },
-        )
-    }
-    val steps by parameterState.stepsState
     val cfg by parameterState.cfgState
-    val seed by parameterState.seedState
-    val denoiseStrength by parameterState.denoiseStrengthState
-    val useOpenCL by parameterState.useOpenClState
-    val batchCounts by parameterState.batchCountsState
-    val scheduler by parameterState.schedulerState
     val aspectRatio by parameterState.aspectRatioState
     val currentWidth by parameterState.widthState
     val currentHeight by parameterState.heightState
@@ -382,37 +256,6 @@ fun ModelRunScreen(
         )
     }
 
-    // Parameter share/import slice: share source, pending clipboard import,
-    // one-shot clipboard probe and share preferences live in the holder.
-    val shareParamsHolder = remember(modelId) {
-        ShareParamsStateHolder(
-            scope = scope,
-            persistUseBase64 = { value -> generationPreferences.setShareUseBase64(value) },
-            persistClearClipboardOnImport = { value ->
-                generationPreferences.setShareClearClipboardOnImport(value)
-            },
-            readClipboardText = { readClipboardText(context) },
-            clearClipboardAction = { clearPrimaryClipboard(context) },
-            applyImportedParams = { imported, selectedFields ->
-                parameterState.applyImportedParams(imported, selectedFields)
-            },
-            useBase64Initial = shareUseBase64,
-            clearClipboardOnImportInitial = shareClearClipboardOnImport,
-        )
-    }
-    LaunchedEffect(shareUseBase64, shareClearClipboardOnImport) {
-        shareParamsHolder.syncPreferences(
-            useBase64 = shareUseBase64,
-            clearClipboardOnImport = shareClearClipboardOnImport,
-        )
-    }
-    LaunchedEffect(promptField.isFocused, negativePromptField.isFocused) {
-        promptBody.refreshEmbeddingNamesIfFocused(
-            promptFocused = promptField.isFocused,
-            negativePromptFocused = negativePromptField.isFocused,
-        )
-    }
-
     // History-item ids whose bitmaps may be stitched back into the inpaint source
     // (the just-completed inpaint generation plus its upscaled copies), the
     // inpaint snapshot and all result-action dialog flags live in resultFlow.
@@ -424,13 +267,6 @@ fun ModelRunScreen(
             ?: flowOf(null)
     }.collectAsState(initial = null)
 
-    LaunchedEffect(Unit) {
-        parameterState.applyLoadedUltrafixPreferences(
-            steps = generationPreferences.observeUltrafixSteps(modelId).first(),
-            denoiseSteps = generationPreferences.observeUltrafixDenoiseSteps(modelId).first(),
-            qualityDenoise = generationPreferences.observeUltrafixQualityDenoise(modelId).first(),
-        )
-    }
     val upscalerRepository = remember { UpscalerRepository.getInstance(context) }
     val upscalerPreferences =
         remember { context.getSharedPreferences("upscaler_prefs", Context.MODE_PRIVATE) }
@@ -447,10 +283,6 @@ fun ModelRunScreen(
         runCleanupClearImg2imgState(context = context, scope = scope, editFlow = editFlow)
     }
 
-    fun saveAllFields() {
-        parameterState.saveAllFields()
-    }
-
     /**
      * Applies the selected fields of recorded [params] to the live controls.
      * Shared by the in-run reproduce dialog and the global-gallery handoff.
@@ -458,22 +290,13 @@ fun ModelRunScreen(
      * (their denoise is stored as a strength but edited as a step count).
      */
     fun applyReproducedParams(params: GenerationParameters, selectedFields: Set<ParamShareField>) {
-        val aspectRatioChanged = parameterState.applyReproducedParams(
+        core.applyReproducedParams(
             params = params,
             selectedFields = selectedFields,
             isFixedCanvas = model?.usesFixedCanvas == true,
-            useImg2img = useImg2img,
+            clearImg2imgState = { clearImg2imgState() },
         )
-        if (aspectRatioChanged) {
-            clearImg2imgState()
-        }
     }
-
-    promptField.onTextCommitted = { saveAllFields() }
-    negativePromptField.onTextCommitted = { saveAllFields() }
-
-    PromptTokenCountEffect(promptField, backendReady = backendReady, backendHost = backendHost)
-    PromptTokenCountEffect(negativePromptField, backendReady = backendReady, backendHost = backendHost)
 
     fun sendBitmapToImg2img(bitmap: Bitmap) {
         sendRunCleanupBitmapToImg2img(
@@ -534,174 +357,37 @@ fun ModelRunScreen(
         mediaPermissionHint = msgMediaPermissionHint,
     )
 
-    DisposableEffect(modelId) {
-        val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-        val captureEnabled = prefs.getBoolean("enable_log_capture", false)
-        if (captureEnabled) {
-            LogCapture.start()
-        }
-        onDispose {
-            if (captureEnabled) {
-                LogCapture.stopAndPublish()
-            }
-            // Safety net for paths that bypass the top-bar exit (e.g. predictive back
-            // popping the destination while not running).
-            BackgroundGenerationService.clearCompleteState()
-        }
-    }
-
-    LaunchedEffect(modelId, model?.runOnCpu) {
-        if (model?.runOnCpu == false && !model.usesFixedCanvas && !model.isDit) {
-            val baseResolution = Resolution(512, 512)
-            // Remote models report the host's patch resolutions in the
-            // catalog; local ones are scanned from the model directory.
-            val patchResolutions = if (isRemote) {
-                remoteRepository.resolutionsFor(modelId)
-            } else {
-                withContext(Dispatchers.IO) {
-                    PatchScanner.scanAvailableResolutions(context, modelId)
-                }
-            }
-
-            val allResolutions =
-                (listOf(baseResolution) + patchResolutions).distinctBy { "${it.width}x${it.height}" }
-            screenDialogs.onAvailableResolutionsLoaded(allResolutions)
-        }
-    }
-
-    LaunchedEffect(modelId, model) {
-        if (!hasInitialized && model != null) {
-            val prefs = generationPreferences.getPreferences(modelId).first()
-            val allowedRemoteSizes = if (
-                isRemote && !model.usesFixedCanvas && !model.runOnCpu && !model.isDit
-            ) {
-                listOf(Resolution(512, 512)) + remoteRepository.resolutionsFor(modelId)
-            } else {
-                null
-            }
-            parameterState.applyInitialParameters(
-                prefs = prefs,
-                defaults = model.defaults,
-                usesFixedCanvas = model.usesFixedCanvas,
-                runOnCpu = model.runOnCpu,
-                isDit = model.isDit,
-                useImg2img = useImg2img,
-                allowedRemoteSizes = allowedRemoteSizes,
-            )
-            generationFlow.markInitialized()
-        }
-    }
-
-    // Seed the result page with the most recent history image when nothing
-    // has been generated this session yet; the empty state only remains for
-    // models without any history. Re-checked after the decode so a result
-    // that completed meanwhile is never overwritten.
-    LaunchedEffect(recentHistory) {
-        if (resultFlow.state.currentImage != null) return@LaunchedEffect
-        val item = recentHistory.firstOrNull() ?: return@LaunchedEffect
-        val bitmap = withContext(Dispatchers.IO) {
-            BitmapFactory.decodeFile(item.imageFile.absolutePath)
-        }
-        if (bitmap != null && resultFlow.state.currentImage == null) {
-            resultFlow.onHistoryResultShown(
-                bitmap = bitmap,
-                params = item.params,
-                modelId = item.modelId,
-                historyId = item.id,
-            )
-        }
-    }
-
-    // One-shot handoff from the global gallery ("reproduce" / "send to
-    // img2img"). Runs after saved preferences/defaults are initialized so the
-    // model's aspect/size logic is already settled, and validates that the
-    // history item still exists and belongs to this model.
-    LaunchedEffect(hasInitialized, initialAction, initialHistoryId) {
-        val action = GalleryRunAction.fromWire(initialAction)
-        if (!shouldApplyGalleryHandoff(
-                action = action,
-                historyId = initialHistoryId,
-                initialized = hasInitialized,
-                alreadyApplied = galleryHandoffConsumed,
-            )
-        ) {
-            return@LaunchedEffect
-        }
-        galleryHandoffConsumed = true
-        // Handoff from the standalone Upscale screen: staged PNG -> result
-        // slot -> UltraFix confirm dialog when the image fits the tiled window.
-        // CFG 1.0 is applied automatically when it is the only blocker; other
-        // blockers surface the same guidance dialog as the explicit entry.
-        if (action == GalleryRunAction.ULTRAFIX) {
-            if (!ultrafixReadiness.canRunInline && !ultrafixReadiness.canApplyRecommended) {
-                resultFlow.openUltrafixGuidanceDialog()
-                return@LaunchedEffect
-            }
-            if (ultrafixReadiness.canApplyRecommended) {
-                parameterState.onCfgChange(1f)
-            }
-            val stagedFile = File(context.filesDir, ULTRAFIX_PENDING_FILE)
-            val bitmap = withContext(Dispatchers.IO) {
-                val decoded = if (stagedFile.exists()) {
-                    BitmapFactory.decodeFile(stagedFile.absolutePath)
-                } else {
-                    null
-                }
-                stagedFile.delete()
-                decoded
-            }
-            if (bitmap == null) {
-                Toast.makeText(context, msgUltrafixPendingMissing, Toast.LENGTH_SHORT).show()
-                return@LaunchedEffect
-            }
-            resultFlow.applyUltrafixImport(
-                bitmap = bitmap,
-                bitmapWidth = bitmap.width,
-                bitmapHeight = bitmap.height,
-                cfg = cfg,
-                modelId = modelId,
-            )
-            val tile = ultrafixTileSize(currentWidth, currentHeight)
-            val fitsWindow = fitsUltrafixWindow(bitmap.width, bitmap.height, tile)
-            if (fitsWindow) {
-                resultFlow.openUltrafixConfirmDialog()
-            } else {
-                Toast.makeText(context, msgUltrafixTooSmall, Toast.LENGTH_SHORT).show()
-            }
-            coroutineScope.launch { pagerState.animateScrollToPage(1) }
-            return@LaunchedEffect
-        }
-        val item = withContext(Dispatchers.IO) {
-            historyManager.getItems(listOf(initialHistoryId)).firstOrNull()
-        }
-        if (item == null || item.modelId != modelId) {
-            Toast.makeText(context, msgHistoryItemUnavailable, Toast.LENGTH_SHORT).show()
-            return@LaunchedEffect
-        }
-        applyReproducedParams(item.params, ParamShareField.entries.toSet())
-        when (action) {
-            GalleryRunAction.REPRODUCE -> {
-                Toast.makeText(context, msgImportApplied, Toast.LENGTH_SHORT).show()
-                coroutineScope.launch { pagerState.animateScrollToPage(0) }
-            }
-
-            GalleryRunAction.EDIT -> {
-                val source = withContext(Dispatchers.IO) {
-                    BitmapFactory.decodeFile(item.imageFile.absolutePath)
-                }
-                if (source == null) {
-                    Toast.makeText(context, msgImageLoadFailed, Toast.LENGTH_SHORT).show()
-                } else {
-                    sendBitmapToImg2img(source)
-                }
-            }
-
-            GalleryRunAction.ULTRAFIX -> Unit
-
-            // handled above
-            GalleryRunAction.NONE -> Unit
-        }
-    }
+    // Core input, startup, handoff and lifecycle effects live in the host;
+    // it receives the existing holders explicitly and installs one-shot
+    // claims through RunCoreSessionStateHolder.
+    RunCoreEffectsHost(
+        inputs = core,
+        modelId = modelId,
+        model = model,
+        isRemote = isRemote,
+        initialAction = initialAction,
+        initialHistoryId = initialHistoryId,
+        hasInitialized = hasInitialized,
+        backendHost = backendHost,
+        backendReady = backendReady,
+        backendState = backendState,
+        isCheckingBackend = isCheckingBackend,
+        errorMessage = errorMessage,
+        generationPreferences = generationPreferences,
+        modelRepository = modelRepository,
+        remoteRepository = remoteRepository,
+        historyManager = historyManager,
+        screenDialogs = screenDialogs,
+        generationFlow = generationFlow,
+        resultFlow = resultFlow,
+        recentHistory = recentHistory,
+        pagerState = pagerState,
+        ultrafixReadiness = ultrafixReadiness,
+        onApplyReproducedParams = { params, selectedFields ->
+            applyReproducedParams(params, selectedFields)
+        },
+        onSendBitmapToImg2img = { bitmap -> sendBitmapToImg2img(bitmap) },
+    )
 
     RunGenerationEffectsHost(
         generationFlow = generationFlow,
@@ -879,25 +565,13 @@ fun ModelRunScreen(
             }
         },
         onShare = {
-            shareParamsHolder.openLiveShare(
+            core.openLiveShare(
                 modelId = modelId,
-                mode = resolveLiveShareMode(
-                    supportsReferenceEditing = supportsReferenceEditing,
-                    hasBaseImage = editState.hasSelectedImage,
-                    hasEditReferences = editState.hasEditReferences,
-                    isInpaintMode = editState.isInpaintMode,
-                ),
-                steps = steps.toInt(),
-                cfg = cfg,
-                seedText = seed,
-                prompt = promptField.text,
-                negativePrompt = negativePromptField.text,
-                width = currentWidth,
-                height = currentHeight,
+                supportsReferenceEditing = supportsReferenceEditing,
+                hasBaseImage = editState.hasSelectedImage,
+                hasEditReferences = editState.hasEditReferences,
+                isInpaintMode = editState.isInpaintMode,
                 runOnCpu = model?.runOnCpu ?: false,
-                denoiseStrength = denoiseStrength,
-                useOpenCL = useOpenCL,
-                scheduler = scheduler,
             )
         },
     )
@@ -986,18 +660,6 @@ fun ModelRunScreen(
             }
         },
     )
-
-    // Detect shared params on the clipboard once the model is ready. Remote
-    // mode has no local backend, so readiness is the health check finishing.
-    LaunchedEffect(backendState, hasInitialized, isCheckingBackend) {
-        shareParamsHolder.probeClipboardIfReady(
-            hasInitialized = hasInitialized,
-            isRemote = isRemote,
-            isCheckingBackend = isCheckingBackend,
-            hasError = errorMessage != null,
-            localBackendRunning = backendState is BackendService.BackendState.Running,
-        )
-    }
 }
 
 private class HistoryManagerSessionStore(
