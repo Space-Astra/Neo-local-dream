@@ -18,6 +18,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -41,8 +45,10 @@ fun RemoteControllerPanel(
     onDisconnect: () -> Unit,
     onSelectRecentHost: (SavedRemoteHost) -> Unit,
     onRemoveRecentHost: (SavedRemoteHost) -> Unit,
+    onScannedHost: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showScanner by remember { mutableStateOf(false) }
     Column(modifier = modifier) {
         RemoteSectionHeader(
             icon = Icons.Default.Wifi,
@@ -80,10 +86,20 @@ fun RemoteControllerPanel(
                         onConnect = onConnect,
                         onSelectRecentHost = onSelectRecentHost,
                         onRemoveRecentHost = onRemoveRecentHost,
+                        onScanQr = { showScanner = true },
                     )
                 }
             }
         }
+    }
+    if (showScanner) {
+        RemoteQrScannerDialog(
+            onScanned = { payload ->
+                showScanner = false
+                onScannedHost(payload)
+            },
+            onDismiss = { showScanner = false },
+        )
     }
 }
 
@@ -136,6 +152,7 @@ private fun RemoteConnectForm(
     onConnect: () -> Unit,
     onSelectRecentHost: (SavedRemoteHost) -> Unit,
     onRemoveRecentHost: (SavedRemoteHost) -> Unit,
+    onScanQr: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
@@ -148,6 +165,12 @@ private fun RemoteConnectForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedButton(
+            onClick = onScanQr,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.remote_qr_scan))
+        }
         if (connectState.connectFailed) {
             Text(
                 stringResource(R.string.remote_connect_failed_unreachable),

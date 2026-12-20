@@ -1,5 +1,9 @@
 package io.github.xororz.localdream.ui.screens.remote
 
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -37,5 +41,20 @@ class HostQrCodeTest {
     fun encodeQrMatrix_rejectsBlankInputAndNonPositiveSize() {
         assertNull(encodeQrMatrix("   ", size = 256))
         assertNull(encodeQrMatrix("192.168.1.20:8808", size = 0))
+    }
+
+    @Test
+    fun encodeQrMatrix_roundTripsThroughZxingQrReader() {
+        val payload = hostQrPayload("192.168.1.20")
+        val matrix = requireNotNull(encodeQrMatrix(payload, size = 512))
+        val pixels = IntArray(matrix.width * matrix.height) { index ->
+            val x = index % matrix.width
+            val y = index / matrix.width
+            if (matrix[x, y]) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+        }
+        val source = RGBLuminanceSource(matrix.width, matrix.height, pixels)
+        val decoded = QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
+        assertEquals(payload, decoded)
+        assertEquals(payload, parseRemoteQrPayload(decoded))
     }
 }

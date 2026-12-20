@@ -159,6 +159,7 @@ fun RemoteScreen(navController: NavController, modifier: Modifier = Modifier) {
                 onDisconnect = { remoteRepository.disconnect() },
                 onSelectRecentHost = connectStateHolder::selectRecentHost,
                 onRemoveRecentHost = connectStateHolder::removeRecentHost,
+                onScannedHost = { payload -> connectStateHolder.applyScannedHost(payload) },
             )
         }
     }

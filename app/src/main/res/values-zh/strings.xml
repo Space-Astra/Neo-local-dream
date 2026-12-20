@@ -729,4 +729,11 @@
     <string name="remote_qr_title">扫码连接</string>
     <string name="remote_qr_hint">在另一台设备上输入此地址，或用二维码扫描工具读取此码。</string>
     <string name="remote_qr_encode_failed">无法生成二维码</string>
-    <string name="remote_qr_close">关闭</string></resources>
+    <string name="remote_qr_close">关闭</string>    <string name="remote_qr_scan">扫描二维码</string>
+    <string name="remote_qr_scan_title">扫描主机二维码</string>
+    <string name="remote_qr_scan_hint">将摄像头对准主机设备上显示的二维码。</string>
+    <string name="remote_qr_scan_invalid">不是 Local Dream 主机二维码，请继续扫描或换一个二维码。</string>
+    <string name="remote_qr_scan_permission">需要相机权限才能扫描二维码。</string>
+    <string name="remote_qr_scan_camera_failed">无法启动相机，请重试。</string>
+    <string name="remote_qr_scan_grant">授予相机权限</string>
+    <string name="remote_qr_scan_cancel">取消</string></resources>

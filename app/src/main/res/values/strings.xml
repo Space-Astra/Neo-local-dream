@@ -740,4 +740,11 @@
     <string name="remote_qr_title">Scan to connect</string>
     <string name="remote_qr_hint">Enter this address on the other device, or read the code with a QR scanner.</string>
     <string name="remote_qr_encode_failed">Could not generate the QR code</string>
-    <string name="remote_qr_close">Close</string></resources>
+    <string name="remote_qr_close">Close</string>    <string name="remote_qr_scan">Scan QR code</string>
+    <string name="remote_qr_scan_title">Scan host QR code</string>
+    <string name="remote_qr_scan_hint">Point the camera at the QR code shown on the host device.</string>
+    <string name="remote_qr_scan_invalid">Not a Local Dream host QR code. Keep scanning or try another code.</string>
+    <string name="remote_qr_scan_permission">Camera permission is required to scan a QR code.</string>
+    <string name="remote_qr_scan_camera_failed">Could not start the camera. Try again.</string>
+    <string name="remote_qr_scan_grant">Grant camera permission</string>
+    <string name="remote_qr_scan_cancel">Cancel</string></resources>

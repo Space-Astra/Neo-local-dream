@@ -65,6 +65,16 @@ class RemoteConnectStateHolder(
     }
 
     /**
+     * Fills the host field from a scanned host QR payload (`host:port`).
+     * Returns false and leaves the form untouched for any other QR content.
+     */
+    fun applyScannedHost(raw: String): Boolean {
+        val payload = parseRemoteQrPayload(raw) ?: return false
+        state = state.copy(hostInput = payload, connectFailed = false)
+        return true
+    }
+
+    /**
      * Attempts a connection to the trimmed input. [onConnected] runs on
      * success (toast + back navigation); an unreachable host surfaces the
      * inline failure and leaves the input in place.

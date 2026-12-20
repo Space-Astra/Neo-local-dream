@@ -729,4 +729,11 @@
     <string name="remote_qr_title">スキャンして接続</string>
     <string name="remote_qr_hint">もう一方の端末でこのアドレスを入力するか、QR スキャナーでコードを読み取ります。</string>
     <string name="remote_qr_encode_failed">QR コードを生成できませんでした</string>
-    <string name="remote_qr_close">閉じる</string></resources>
+    <string name="remote_qr_close">閉じる</string>    <string name="remote_qr_scan">QR コードをスキャン</string>
+    <string name="remote_qr_scan_title">ホストの QR コードをスキャン</string>
+    <string name="remote_qr_scan_hint">ホスト端末に表示された QR コードにカメラを向けてください。</string>
+    <string name="remote_qr_scan_invalid">Local Dream のホスト QR コードではありません。別のコードを試してください。</string>
+    <string name="remote_qr_scan_permission">QR コードをスキャンするにはカメラ権限が必要です。</string>
+    <string name="remote_qr_scan_camera_failed">カメラを起動できませんでした。もう一度お試しください。</string>
+    <string name="remote_qr_scan_grant">カメラ権限を許可</string>
+    <string name="remote_qr_scan_cancel">キャンセル</string></resources>
