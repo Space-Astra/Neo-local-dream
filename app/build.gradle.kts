@@ -19,7 +19,7 @@ ktlint {
 }
 
 detekt {
-    toolVersion = "1.23.7"
+    toolVersion = "1.23.8"
     config.setFrom("$projectDir/detekt.yml")
     buildUponDefaultConfig = true
     parallel = true
@@ -30,14 +30,15 @@ detekt {
 android {
     namespace = "io.github.xororz.localdream"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "io.github.spaceastra.neolocaldream"
         minSdk = 28
 //        minSdk = 31
         targetSdk = 37
-        versionCode = 81
-        versionName = "3.1.4"
+        versionCode = 82
+        versionName = "3.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
