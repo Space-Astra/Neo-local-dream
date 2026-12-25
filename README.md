@@ -43,6 +43,30 @@ If you like it, please consider [sponsor](#-support-this-project) this project.
 >
 > You can join our [telegram group](https://t.me/local_dream) for discussion or help with testing.
 
+## 模型库与近期更新 / Model Library & What's New
+
+- **内置模型库扩充到 40 个生图模型 + 2 个超分模型**，新增 12 个已在 HuggingFace 仓库核验的下载选项（v3.2.0）：
+  - **SD1.5 NPU（按 `{chipset}` 自动选择 `8gen1` / `8gen2` / `min` 包）**：DreamShaper V8、MajicMix Realistic V7、MeinaMix V12、Realistic Vision Hyper、NAI Anime V2、DarkSushi V4。
+  - **SDXL NPU（骁龙 8 Gen 3+，写入真实 SHA-256）**：RealVisXL V5 DMD2、Juggernaut DMD2、NovaAnime v19 DMD2。
+  - **Anima QNN（骁龙 8 Gen 3+，写入真实 SHA-256）**：WAI Anima v1 Turbo、Animayume v1 Turbo、SAM Anima Realistic v2.3 Turbo。
+- 下载源仍可选 **Hugging Face / hf-mirror 国内镜像 / 自定义源**，并支持在设置中订阅 HTTPS 远程模型清单热更新；模型库下载的选项说明见 [维护指南](docs/MAINTAINABILITY.md)。
+- **技术栈焕新**：Gradle `9.6.0` + AGP `9.5.3` + Android 编译 SDK `37.1`（`compileSdkMinor = 1`）、Compose BOM `2026.12.00`、Material3 `1.5.0` 稳定版、Navigation `2.10.2`、Lifecycle `2.11.1`、Activity `1.13.1`、Core KTX `1.20.0`、CameraX `1.7.0`、OkHttp `5.5.1`、DataStore `1.3.0`、Coil `2.7.0`、Room `2.8.5`、Paging `3.5.3`、ZXing `3.6.0`、detekt `1.23.8`。
+
+## 开发与维护 / Development
+
+```powershell
+$env:JAVA_HOME = 'C:\Tools\Java\jdk-17'
+# 首次或清理 build/ 后：从上游 v3.0.0-alpha.8 官方 APK 还原被 gitignore 的原生推理负载（校验固定 SHA-256）
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-native-payload.ps1
+# 样式 / 静态分析 / 双变体单测 / 调试 APK
+.\gradlew.bat ktlintCheck detekt testBasicDebugUnitTest testFilterDebugUnitTest assembleBasicDebug assembleFilterDebug --console=plain
+# 正式签名 release（读取本地 ignored 的 keystore.properties）
+.\gradlew.bat assembleBasicRelease assembleFilterRelease --console=plain
+```
+
+- 新增 CI 工作流模板 [ci/android-ci.yml](ci/android-ci.yml)：在 Ubuntu + JDK 17 上运行与本地一致的样式、静态分析、双变体单测和 debug 构建检查（不含大体积原生负载）。当前托管仓库的 OAuth 凭据缺少 GitHub `workflow` scope，模板暂存于 `ci/`；具备权限的维护者把它复制为 `.github/workflows/android-ci.yml` 后即可启用（尚未在托管 runner 实际运行）。
+- 架构、依赖刷新边界、原生负载清单与新增模型核验流程见 [docs/MAINTAINABILITY.md](docs/MAINTAINABILITY.md)。
+
 ## User Guide
 
 For certain reasons, all guides and documentation have been moved to [Guide Site](https://ld-guide.chino.icu).
