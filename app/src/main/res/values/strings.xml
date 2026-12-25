@@ -747,4 +747,16 @@
     <string name="remote_qr_scan_permission">Camera permission is required to scan a QR code.</string>
     <string name="remote_qr_scan_camera_failed">Could not start the camera. Try again.</string>
     <string name="remote_qr_scan_grant">Grant camera permission</string>
-    <string name="remote_qr_scan_cancel">Cancel</string></resources>
+    <string name="remote_qr_scan_cancel">Cancel</string>    <string name="dreamshaper_v8_description">Versatile photorealistic and illustration SD1.5 model (NPU).</string>
+    <string name="majicmix_realistic_v7_description">Photorealistic portrait SD1.5 model (NPU).</string>
+    <string name="meinamix_v12_description">Soft-coloured anime SD1.5 model (NPU).</string>
+    <string name="realistic_vision_hyper_description">Fast photorealistic SD1.5 model (NPU).</string>
+    <string name="nai_anime_v2_description">Expressive anime SD1.5 model (NPU).</string>
+    <string name="dark_sushi_v4_description">Atmospheric dark-fantasy anime SD1.5 model (NPU).</string>
+    <string name="realvis_xl_v5_dmd2_description">Distilled few-step photorealistic SDXL model for Snapdragon 8 Gen 3+ NPU.</string>
+    <string name="juggernaut_dmd2_description">Distilled few-step cinematic SDXL model for Snapdragon 8 Gen 3+ NPU.</string>
+    <string name="novaanime_v19_dmd2_description">Distilled few-step anime SDXL model for Snapdragon 8 Gen 3+ NPU.</string>
+    <string name="wai_anima_v1_turbo_description">Anima QNN Turbo anime model tuned for expressive illustration on Snapdragon 8 Gen 3+ NPU.</string>
+    <string name="animayume_v1_turbo_description">Anima QNN Turbo model for vivid anime character art on Snapdragon 8 Gen 3+ NPU.</string>
+    <string name="sam_anima_realistic_v2_3_turbo_description">Anima QNN Turbo semi-realistic anime model for Snapdragon 8 Gen 3+ NPU.</string>
+</resources>

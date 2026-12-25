@@ -736,4 +736,16 @@
     <string name="remote_qr_scan_permission">QR 코드를 스캔하려면 카메라 권한이 필요합니다.</string>
     <string name="remote_qr_scan_camera_failed">카메라를 시작할 수 없습니다. 다시 시도하세요.</string>
     <string name="remote_qr_scan_grant">카메라 권한 허용</string>
-    <string name="remote_qr_scan_cancel">취소</string></resources>
+    <string name="remote_qr_scan_cancel">취소</string>    <string name="dreamshaper_v8_description">DreamShaper V8 범용 포토리얼·일러스트 SD1.5 모델(NPU).</string>
+    <string name="majicmix_realistic_v7_description">MajicMix Realistic V7 포토리얼 인물 SD1.5 모델(NPU).</string>
+    <string name="meinamix_v12_description">MeinaMix V12 부드러운 색감의 애니메이션 SD1.5 모델(NPU).</string>
+    <string name="realistic_vision_hyper_description">Realistic Vision Hyper 빠른 포토리얼 SD1.5 모델(NPU).</string>
+    <string name="nai_anime_v2_description">NAI Anime V2 표현력 풍부한 애니메이션 SD1.5 모델(NPU).</string>
+    <string name="dark_sushi_v4_description">DarkSushi V4 분위기 있는 다크 판타지 애니메이션 SD1.5 모델(NPU).</string>
+    <string name="realvis_xl_v5_dmd2_description">RealVisXL V5 DMD2 증류 저스텝 포토리얼 SDXL 모델. Snapdragon 8 Gen 3 이상 NPU용.</string>
+    <string name="juggernaut_dmd2_description">Juggernaut DMD2 증류 저스텝 시네마틱 SDXL 모델. Snapdragon 8 Gen 3 이상 NPU용.</string>
+    <string name="novaanime_v19_dmd2_description">NovaAnime v19 DMD2 증류 저스텝 애니메이션 SDXL 모델. Snapdragon 8 Gen 3 이상 NPU용.</string>
+    <string name="wai_anima_v1_turbo_description">WAI Anima v1 Turbo: 표현력 높은 일러스트용 Anima QNN 모델. Snapdragon 8 Gen 3 이상 NPU용.</string>
+    <string name="animayume_v1_turbo_description">Animayume v1 Turbo: 선명한 애니메이션 캐릭터 아트용 Anima QNN 모델. Snapdragon 8 Gen 3 이상 NPU용.</string>
+    <string name="sam_anima_realistic_v2_3_turbo_description">SAM Anima Realistic v2.3 Turbo: 세미리얼 애니메이션용 Anima QNN 모델. Snapdragon 8 Gen 3 이상 NPU용.</string>
+</resources>

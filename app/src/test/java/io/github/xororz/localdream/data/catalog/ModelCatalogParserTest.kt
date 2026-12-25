@@ -19,12 +19,12 @@ class ModelCatalogParserTest {
     }
 
     @Test
-    fun builtInCatalogParsesAll28ModelsAnd2UpscalersWithoutRejections() {
+    fun builtInCatalogParsesAll40ModelsAnd2UpscalersWithoutRejections() {
         val doc = ModelCatalogParser.parse(loadBuiltInCatalogJson()).getOrThrow()
 
         assertEquals(ModelCatalogParser.SUPPORTED_SCHEMA_VERSION, doc.schemaVersion)
         assertTrue("Expected zero rejected entries, got: ${doc.rejected}", doc.rejected.isEmpty())
-        assertEquals(28, doc.models.size)
+        assertEquals(40, doc.models.size)
         assertEquals(2, doc.upscalers.size)
 
         val expectedIds = listOf(
@@ -56,6 +56,18 @@ class ModelCatalogParserTest {
             "cuteyukimixcpu",
             "chilloutmixcpu",
             "chilloutmix",
+            "dreamshaper_v8",
+            "majicmix_realistic_v7",
+            "meinamix_v12",
+            "realistic_vision_hyper",
+            "nai_anime_v2",
+            "dark_sushi_v4",
+            "realvis_xl_v5_dmd2",
+            "juggernaut_dmd2",
+            "novaanime_v19_dmd2",
+            "wai_anima_v1_turbo",
+            "animayume_v1_turbo",
+            "sam_anima_realistic_v2_3_turbo",
         )
         assertEquals(expectedIds, doc.models.map { it.id })
         assertEquals(listOf("upscaler_anime", "upscaler_realistic"), doc.upscalers.map { it.id })
@@ -69,6 +81,52 @@ class ModelCatalogParserTest {
         assertNotNull(qwen.resolveVariant(preferConvRot = false))
         assertNotNull(qwen.resolveVariant(preferConvRot = true))
         assertEquals("dit-convrot.safetensors", qwen.resolveVariant(preferConvRot = true)?.files?.first()?.local)
+    }
+
+    @Test
+    fun newLibraryEntriesAreDownloadableAndSafetyGated() {
+        val doc = ModelCatalogParser.parse(loadBuiltInCatalogJson()).getOrThrow()
+        val models = doc.models.associateBy { it.id }
+
+        val newSd15 = listOf(
+            "dreamshaper_v8",
+            "majicmix_realistic_v7",
+            "meinamix_v12",
+            "realistic_vision_hyper",
+            "nai_anime_v2",
+            "dark_sushi_v4",
+        )
+        newSd15.forEach { id ->
+            val model = models.getValue(id)
+            assertEquals("sd15npu", model.backendType)
+            assertEquals(SocGate.NONE, model.socGate)
+            assertEquals(512, model.generationSize)
+            assertTrue("$id must expand chipset placeholder", model.fileUri.contains("{chipset}"))
+            assertNotNull("$id descriptionResKey", model.descriptionResKey)
+            assertFalse("$id prompt", model.defaults.prompt.isNullOrBlank())
+            assertFalse("$id negativePrompt", model.defaults.negativePrompt.isNullOrBlank())
+        }
+
+        listOf("realvis_xl_v5_dmd2", "juggernaut_dmd2", "novaanime_v19_dmd2").forEach { id ->
+            val model = models.getValue(id)
+            assertEquals("sdxl", model.backendType)
+            assertEquals(SocGate.SDXL_8650, model.socGate)
+            assertEquals(1024, model.generationSize)
+            assertEquals(64, model.fileSha256?.length)
+            assertTrue(model.fileUri.endsWith("_qnn2.28_8gen3.zip"))
+            assertNotNull("$id descriptionResKey", model.descriptionResKey)
+        }
+
+        listOf("wai_anima_v1_turbo", "animayume_v1_turbo", "sam_anima_realistic_v2_3_turbo").forEach { id ->
+            val model = models.getValue(id)
+            assertEquals("anima", model.backendType)
+            assertEquals(SocGate.SDXL_8650, model.socGate)
+            assertEquals(1024, model.generationSize)
+            assertEquals(64, model.fileSha256?.length)
+            assertTrue(model.fileUri.endsWith("_qnn2.28_8gen3.zip"))
+            assertNotNull("$id descriptionResKey", model.descriptionResKey)
+        }
+        assertEquals(40, models.size)
     }
 
     @Test
@@ -174,7 +232,7 @@ class ModelCatalogParserTest {
         val remote = ModelCatalogParser.parse(remoteJson, isFromRemote = true).getOrThrow()
         val merged = ModelCatalogParser.merge(baseline, remote)
 
-        assertEquals(29, merged.models.size)
+        assertEquals(baseline.models.size + 1, merged.models.size)
         assertEquals("Anything V5.0 (Updated)", merged.models.first { it.id == "anythingv5cpu" }.name)
         assertEquals("custom_remote_sdxl", merged.models.last().id)
         assertEquals("2026-12-20", merged.updatedAt)

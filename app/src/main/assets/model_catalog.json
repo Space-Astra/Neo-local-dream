@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "catalogId": "neo-local-dream-builtin",
-  "updatedAt": "2026-12-13",
+  "updatedAt": "2026-12-25",
   "models": [
     {
       "id": "z_image_turbo",
@@ -923,6 +923,192 @@
       "defaults": {
         "prompt": "RAW photo, best quality, realistic, photo-realistic, masterpiece, 1girl, upper body, facing front, portrait, white shirt",
         "negativePrompt": "paintings, cartoon, anime, lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, skin spots, acnes, skin blemishes"
+      }
+    },
+    {
+      "id": "dreamshaper_v8",
+      "name": "DreamShaper V8",
+      "descriptionResKey": "dreamshaper_v8_description",
+      "description": "Versatile photorealistic and illustration Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.0GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/DreamShaperV8_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, dreamy landscape, detailed illustration,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, deformed, watermark, text,"
+      }
+    },
+    {
+      "id": "majicmix_realistic_v7",
+      "name": "MajicMix Realistic V7",
+      "descriptionResKey": "majicmix_realistic_v7_description",
+      "description": "Photorealistic portrait Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.1GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/MajicmixRealisticV7_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "RAW photo, best quality, photorealistic, 1girl, solo, portrait, natural light, detailed skin texture,",
+        "negativePrompt": "painting, cartoon, anime, lowres, bad anatomy, bad hands, worst quality, low quality, watermark,"
+      }
+    },
+    {
+      "id": "meinamix_v12",
+      "name": "MeinaMix V12",
+      "descriptionResKey": "meinamix_v12_description",
+      "description": "Soft-coloured anime Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.0GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/MeinaMixV12_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, cute anime style, detailed eyes, pastel colors,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, extra fingers, watermark, text,"
+      }
+    },
+    {
+      "id": "realistic_vision_hyper",
+      "name": "Realistic Vision Hyper",
+      "descriptionResKey": "realistic_vision_hyper_description",
+      "description": "Fast photorealistic Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.1GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/RealisticVisionHyper_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "RAW photo, best quality, photorealistic, 1girl, solo, natural portrait, soft lighting, sharp focus,",
+        "negativePrompt": "cartoon, anime, painting, lowres, bad anatomy, bad hands, worst quality, low quality, watermark,"
+      }
+    },
+    {
+      "id": "nai_anime_v2",
+      "name": "NAI Anime V2",
+      "descriptionResKey": "nai_anime_v2_description",
+      "description": "Expressive anime Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.1GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/NaiAnimeV2_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, anime style, detailed eyes, vibrant colors,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, blurry, watermark, text,"
+      }
+    },
+    {
+      "id": "dark_sushi_v4",
+      "name": "DarkSushi V4",
+      "descriptionResKey": "dark_sushi_v4_description",
+      "description": "Atmospheric dark-fantasy anime Stable Diffusion 1.5 model (NPU).",
+      "backendType": "sd15npu",
+      "generationSize": 512,
+      "approximateSize": "1.0GB",
+      "socGate": "none",
+      "fileUri": "xororz/sd-qnn/resolve/main/DarkSushiV4_qnn2.28_{chipset}.zip",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, dark fantasy anime style, detailed eyes, atmospheric lighting,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, blurry, watermark, text,"
+      }
+    },
+    {
+      "id": "realvis_xl_v5_dmd2",
+      "name": "RealVisXL V5 DMD2",
+      "descriptionResKey": "realvis_xl_v5_dmd2_description",
+      "description": "Distilled few-step photorealistic SDXL model for Snapdragon 8 Gen 3+ NPU.",
+      "backendType": "sdxl",
+      "generationSize": 1024,
+      "approximateSize": "3.5GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/sdxl-qnn/resolve/main/realvis_xl_v5_dmd2_qnn2.28_8gen3.zip",
+      "sha256": "c0fcb6dfc0f036a9bc3904e42c6961d57a749fc1f57c34394c770b5754ae824c",
+      "defaults": {
+        "prompt": "RAW photo, best quality, photorealistic, 1girl, solo, portrait, natural light, detailed skin texture,",
+        "negativePrompt": "cartoon, anime, painting, lowres, bad anatomy, bad hands, worst quality, low quality, watermark,"
+      }
+    },
+    {
+      "id": "juggernaut_dmd2",
+      "name": "Juggernaut DMD2",
+      "descriptionResKey": "juggernaut_dmd2_description",
+      "description": "Distilled few-step cinematic SDXL model for Snapdragon 8 Gen 3+ NPU.",
+      "backendType": "sdxl",
+      "generationSize": 1024,
+      "approximateSize": "3.7GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/sdxl-qnn/resolve/main/juggernaut_dmd2_qnn2.28_8gen3.zip",
+      "sha256": "0a56a6ccf4fe0e0b817818eb7c46973fc87acc1da0c772b9c037af3e08962c04",
+      "defaults": {
+        "prompt": "cinematic photo, masterpiece, best quality, 1girl, solo, dramatic lighting, detailed background,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, deformed, watermark, text,"
+      }
+    },
+    {
+      "id": "novaanime_v19_dmd2",
+      "name": "NovaAnime v19 DMD2",
+      "descriptionResKey": "novaanime_v19_dmd2_description",
+      "description": "Distilled few-step anime SDXL model for Snapdragon 8 Gen 3+ NPU.",
+      "backendType": "sdxl",
+      "generationSize": 1024,
+      "approximateSize": "3.7GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/sdxl-qnn/resolve/main/novaanime_v19_dmd2_qnn2.28_8gen3.zip",
+      "sha256": "fc3d7a75f566e7bb1ffc40fca2826ab4abe9ee36a5f1ee6f05a63e9516bb8d8d",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, anime illustration, detailed eyes, vibrant colors, dynamic pose,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, blurry, watermark, text,"
+      }
+    },
+    {
+      "id": "wai_anima_v1_turbo",
+      "name": "WAI Anima v1 Turbo",
+      "descriptionResKey": "wai_anima_v1_turbo_description",
+      "description": "Anima QNN Turbo anime model tuned for expressive illustration on Snapdragon 8 Gen 3+ NPU.",
+      "backendType": "anima",
+      "generationSize": 1024,
+      "approximateSize": "4.3GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/anima-qnn/resolve/main/wai_anima_v1_turbo_qnn2.28_8gen3.zip",
+      "sha256": "e91ee46cc9cb0fcfba1cd32faf9f710d0aa25a8cd63ac731cbc564b880ced2cd",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, anime illustration, detailed eyes, soft lighting, expressive pose,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, blurry, watermark, text,"
+      }
+    },
+    {
+      "id": "animayume_v1_turbo",
+      "name": "Animayume v1 Turbo",
+      "descriptionResKey": "animayume_v1_turbo_description",
+      "description": "Anima QNN Turbo model for vivid anime character art on Snapdragon 8 Gen 3+ NPU.",
+      "backendType": "anima",
+      "generationSize": 1024,
+      "approximateSize": "4.3GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/anima-qnn/resolve/main/animayume_v1_turbo_qnn2.28_8gen3.zip",
+      "sha256": "8f8127dc04bc0cd72ab9a1a99ec5668f813238e4f8f9a07220234f9ab11d868f",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, anime style, bright colors, detailed eyes, gentle smile,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, blurry, watermark, text,"
+      }
+    },
+    {
+      "id": "sam_anima_realistic_v2_3_turbo",
+      "name": "SAM Anima Realistic v2.3 Turbo",
+      "descriptionResKey": "sam_anima_realistic_v2_3_turbo_description",
+      "description": "Anima QNN Turbo semi-realistic anime model for Snapdragon 8 Gen 3+ NPU.",
+      "backendType": "anima",
+      "generationSize": 1024,
+      "approximateSize": "4.3GB",
+      "socGate": "sdxl_8650",
+      "fileUri": "xororz/anima-qnn/resolve/main/sam_anima_realistic_v2.3_turbo_qnn2.28_8gen3.zip",
+      "sha256": "c3b850e362be40315b9cc537488537bddea52f34eb0675704e442ef63ae2cd53",
+      "defaults": {
+        "prompt": "masterpiece, best quality, 1girl, solo, semi-realistic anime portrait, detailed eyes, soft rim light,",
+        "negativePrompt": "lowres, bad anatomy, bad hands, worst quality, low quality, blurry, watermark, text,"
       }
     }
   ],

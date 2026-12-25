@@ -736,4 +736,16 @@
     <string name="remote_qr_scan_permission">需要相机权限才能扫描二维码。</string>
     <string name="remote_qr_scan_camera_failed">无法启动相机，请重试。</string>
     <string name="remote_qr_scan_grant">授予相机权限</string>
-    <string name="remote_qr_scan_cancel">取消</string></resources>
+    <string name="remote_qr_scan_cancel">取消</string>    <string name="dreamshaper_v8_description">DreamShaper V8 通用写实与插画风 SD1.5 模型（NPU）。</string>
+    <string name="majicmix_realistic_v7_description">MajicMix Realistic V7 写实人像 SD1.5 模型（NPU）。</string>
+    <string name="meinamix_v12_description">MeinaMix V12 柔和赛璐璐二次元 SD1.5 模型（NPU）。</string>
+    <string name="realistic_vision_hyper_description">Realistic Vision Hyper 快速写实 SD1.5 模型（NPU）。</string>
+    <string name="nai_anime_v2_description">NAI Anime V2 表现力丰富的二次元 SD1.5 模型（NPU）。</string>
+    <string name="dark_sushi_v4_description">DarkSushi V4 暗黑奇幻氛围二次元 SD1.5 模型（NPU）。</string>
+    <string name="realvis_xl_v5_dmd2_description">RealVisXL V5 DMD2 蒸馏少步写实 SDXL 模型，适用于骁龙 8 Gen 3+ NPU。</string>
+    <string name="juggernaut_dmd2_description">Juggernaut DMD2 蒸馏少步电影感 SDXL 模型，适用于骁龙 8 Gen 3+ NPU。</string>
+    <string name="novaanime_v19_dmd2_description">NovaAnime v19 DMD2 蒸馏少步二次元 SDXL 模型，适用于骁龙 8 Gen 3+ NPU。</string>
+    <string name="wai_anima_v1_turbo_description">WAI Anima v1 Turbo：面向表现力插画的 Anima QNN 加速模型，适用于骁龙 8 Gen 3+ NPU。</string>
+    <string name="animayume_v1_turbo_description">Animayume v1 Turbo：高饱和二次元角色插画 Anima QNN 加速模型，适用于骁龙 8 Gen 3+ NPU。</string>
+    <string name="sam_anima_realistic_v2_3_turbo_description">SAM Anima Realistic v2.3 Turbo：半写实二次元 Anima QNN 加速模型，适用于骁龙 8 Gen 3+ NPU。</string>
+</resources>
