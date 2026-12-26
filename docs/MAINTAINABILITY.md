@@ -34,16 +34,18 @@ $env:JAVA_HOME = 'C:\Tools\Java\jdk-17'
 
 ## 3. 原生推理负载（ignored，不入库）
 
-C++ 原生层不在 Gradle 中编译；APK 需要从上游官方 `v3.0.0-alpha.8` APK 提取的预编译负载：
+C++ 原生层不在 Gradle 中编译；自 v3.2.1 起，APK 使用 **yukkuri-Dev/local-dream 的 DiT 修复测试版 `v3.0.0-alpha.9-anima-dit-test19`** 中的预编译核心与 DiT 引擎（ABI v6 成对替换，带内存预算/图分段/INT4 ConvRot 结果修复等更新；安全过滤器模型仍取上游 alpha.8 filter）：
 
-- `app/src/main/jniLibs/arm64-v8a/libstable_diffusion_core.so`（12,053,520 字节）
-- `app/src/main/jniLibs/arm64-v8a/libdit_engine.so`（55,693,304 字节）
-- `app/src/main/assets/qnnlibs/`（23 个 QNN 文件，含 V81/V85 Skel/Stub）
-- `app/src/main/assets/ditlibs/`（5 个 Hexagon skel：v73/v75/v79/v81/v85）
+- `app/src/main/jniLibs/arm64-v8a/libstable_diffusion_core.so`（12,002,416 字节，SHA-256 `9441284ffadbd0fd56edd4192c5bcb918aa9d1bd4adf279c6251e9ad13b12e1a`）
+- `app/src/main/jniLibs/arm64-v8a/libdit_engine.so`（55,982,888 字节，SHA-256 `a72770a0307e4deb7c823df52f131eedc650c8be93d62cc5d2700a5b9e3ea8b9`）
+- `app/src/main/assets/qnnlibs/`（23 个 QNN 2.51.0.260929 文件，含 V81/V85 Skel/Stub）
+- `app/src/main/assets/ditlibs/`（5 个更新后的 Hexagon skel：v73/v75/v79/v81/v85；v73 1,197,640 / v75 1,003,080 / v79 1,023,624 / v81 1,019,592 / v85 1,019,592 字节）
 - `app/src/main/assets/licenses/qnn-2.51.0.260929/`（4 个许可/NOTICE 文件）
-- `app/src/main/assets/safety_checker.mnn`（11,919,816 字节，来自 filter APK）
+- `app/src/main/assets/safety_checker.mnn`（11,919,816 字节，来自上游 `xororz/local-dream` `v3.0.0-alpha.8` filter APK）
 
-一键重建（校验上游 APK 的固定 SHA-256 后解压，已有完整归档会跳过下载）：
+`BackendStartPlanner` 会为 DiT 进程设置 `LOCALDREAM_FAST_KERNELS=1`（与新引擎默认一致）并通过 `--lib_dir` 指向 nativeLibraryDir、`--qnn_lib_dir` 指向运行时目录。由于 ABI 从 v5 升到 v6，核心与引擎必须成对取自同一个发布包，不能混用旧 alpha.8 的某一个 `.so`。
+
+一键重建（校验固定归档的 SHA-256 后解压，已有完整归档会跳过下载）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-native-payload.ps1
@@ -51,7 +53,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-native-payload
 pwsh -File scripts/fetch-native-payload.ps1 -ForceDownload
 ```
 
-脚本从 `xororz/local-dream` 官方 Release 下载 basic/filter 两个 APK（并行 Range 分块，最多 8 轮补片），逐个核对解压长度；写入的目录全部被 `.gitignore` 忽略。QNN 二进制与许可文件版权归 Qualcomm/上游权利人，仅供本地合规构建；换机器或清理 `build/` 后重新运行脚本即可，不要把任何 `.so` / `.mnn` 提交进 git。
+脚本固定使用 yukkuri-Dev `v3.0.0-alpha.9-anima-dit-test19` 的 `LocalDream_armv8a_3.0.0-alpha.9.apk`（106,370,805 字节，SHA-256 `cb6aae1c6e6d4e0f227347ae9eb72b6878bc99ef6c8afe3691f9c13c1d6e772a`）提供原生负载，并保留上游 `v3.0.0-alpha.8_with_filter.apk`（116,896,756 字节，SHA-256 `3162092fd6d84085fd87e5186a9c55173c1938942fa3a39727aaa9c90f2a443e`）仅用于 `safety_checker.mnn`；两者都通过并行 Range 分块下载（最多 8 轮补片）并逐个核对解压长度。写入的目录全部被 `.gitignore` 忽略。QNN/引擎二进制与许可文件版权归 Qualcomm/上游各权利人，仅供本地合规构建；换机器或清理 `build/` 后重新运行脚本即可，不要把任何 `.so` / `.mnn` 提交进 git。升级该负载时需同时核对新引擎所需的 Kotlin 启动参数/环境变量与 ABI。
 
 ## 4. 模型库清单维护
 
@@ -76,7 +78,7 @@ curl.exe -s "https://huggingface.co/api/models/xororz/sdxl-qnn/tree/main?recursi
 ## 5. 发布检查清单
 
 1. 更新 `app/build.gradle.kts` 的 `versionCode` / `versionName`（单调递增）。
-2. 运行 `scripts/fetch-native-payload.ps1` 确保原生负载存在。
+2. 运行 `scripts/fetch-native-payload.ps1` 确保固定版本的原生负载存在（DiT 修复负载来自 yukkuri-Dev test19，ABI v6 成对核心/引擎；仅在测试过的芯片上由上游 fork 验证，其他 SoC 需真机冒烟）。
 3. 全量强制验证通过，记录套件/用例数与耗时。
 4. `assembleBasicRelease assembleFilterRelease`，用 `apksigner verify --verbose --print-certs` 与 `aapt2 dump badging` 核对 v3 签名、版本号、包名与 `arm64-v8a`，并解包确认 `libdit_engine.so`、`libstable_diffusion_core.so`、`assets/qnnlibs/`、`assets/ditlibs/`、`safety_checker.mnn` 均在。
 5. 生成 `SHA256SUMS.txt`，推送 tag 与 GitHub Release，记录到 `Agent.md` / `Project.md`。

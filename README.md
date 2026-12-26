@@ -56,7 +56,7 @@ If you like it, please consider [sponsor](#-support-this-project) this project.
 
 ```powershell
 $env:JAVA_HOME = 'C:\Tools\Java\jdk-17'
-# 首次或清理 build/ 后：从上游 v3.0.0-alpha.8 官方 APK 还原被 gitignore 的原生推理负载（校验固定 SHA-256）
+# 首次或清理 build/ 后：还原被 gitignore 的原生推理负载（来源版本与 SHA-256 固定在脚本内）
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-native-payload.ps1
 # 样式 / 静态分析 / 双变体单测 / 调试 APK
 .\gradlew.bat ktlintCheck detekt testBasicDebugUnitTest testFilterDebugUnitTest assembleBasicDebug assembleFilterDebug --console=plain

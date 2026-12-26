@@ -1,11 +1,13 @@
 # Hydrates the git-ignored native inference payload used by release builds.
 #
-# Upstream Local Dream publishes the native libraries only inside its official
-# APK. This script downloads the pinned v3.0.0-alpha.8 basic + filter APKs,
-# verifies their pinned SHA-256 digests, and extracts the backend executables,
-# QNN/DiT runtime assets, licenses and safety checker into the ignored paths
-# expected by Gradle. Nothing in app/src/main/jniLibs or assets/qnnlibs /
-# assets/ditlibs / assets/safety_checker.mnn is committed to git.
+# The bundled backend comes from the yukkuri-Dev DiT-maintained fork test build
+# v3.0.0-alpha.9-anima-dit-test19 (ABI v6 core + libdit_engine with the DiT
+# memory/graph fixes). The safety checker still comes from the upstream
+# v3.0.0-alpha.8 filter APK. This script downloads both pinned APKs, verifies
+# their SHA-256 digests, and extracts the backend executables, QNN/DiT runtime
+# assets and licenses into the ignored paths expected by Gradle. Nothing in
+# app/src/main/jniLibs or assets/qnnlibs / assets/ditlibs /
+# assets/safety_checker.mnn is committed to git.
 #
 # Usage (Windows PowerShell 5.1+ or PowerShell 7+):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-native-payload.ps1
@@ -29,15 +31,16 @@ if (-not (Test-Path (Join-Path $root "app"))) {
     throw "Cannot locate repository root from script path: $PSScriptRoot"
 }
 
-$upstreamTag = "v3.0.0-alpha.8"
-$upstreamVersion = $upstreamTag.TrimStart("v")
-$basicName = "LocalDream_armv8a_$upstreamVersion.apk"
-$filterName = "LocalDream_armv8a_${upstreamVersion}_with_filter.apk"
+$basicName = "LocalDream_armv8a_3.0.0-alpha.9.apk"
+$filterName = "LocalDream_armv8a_3.0.0-alpha.8_with_filter.apk"
 $pinned = @{
-    $basicName = @{ Size = 105885673L; Sha256 = "3fc1a1de5a69f525a69a6ff8d64e507b31386080fdeb15115eb3fdded1824f7b" }
+    $basicName = @{ Size = 106370805L; Sha256 = "cb6aae1c6e6d4e0f227347ae9eb72b6878bc99ef6c8afe3691f9c13c1d6e772a" }
     $filterName = @{ Size = 116896756L; Sha256 = "3162092fd6d84085fd87e5186a9c55173c1938942fa3a39727aaa9c90f2a443e" }
 }
-$baseUrl = "https://github.com/xororz/local-dream/releases/download/$upstreamTag"
+$releaseUrls = @{
+    $basicName = "https://github.com/yukkuri-Dev/local-dream/releases/download/v3.0.0-alpha.9-anima-dit-test19/$basicName"
+    $filterName = "https://github.com/xororz/local-dream/releases/download/v3.0.0-alpha.8/$filterName"
+}
 $workFull = [System.IO.Path]::GetFullPath((Join-Path $root $WorkDir))
 New-Item -ItemType Directory -Force -Path $workFull | Out-Null
 
@@ -75,7 +78,7 @@ function Get-Archive([string]$Name) {
     $partsDir = Join-Path $workFull "$Name.parts"
     New-Item -ItemType Directory -Force -Path $partsDir | Out-Null
     $chunkCount = [int][Math]::Ceiling($total / [double]$ChunkBytes)
-    $url = "$baseUrl/$Name"
+    $url = $releaseUrls[$Name]
 
     for ($attempt = 1; $attempt -le 8; $attempt++) {
         $bad = @()
