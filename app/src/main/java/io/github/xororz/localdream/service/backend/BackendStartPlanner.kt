@@ -253,6 +253,9 @@ internal object BackendStartPlanner {
             // GGML_HEXAGON_ARCH stays unset: pinning it here would have to
             // be revisited for every new part, and an override that
             // disagrees with the hardware loads the wrong skel.
+            // The DiT-fix engine enables its fused fast kernels by default;
+            // keep that explicit so a clean install matches the tested build.
+            env["LOCALDREAM_FAST_KERNELS"] = "1"
             logs += BackendPlanLog(BackendPlanLogLevel.INFO, TAG, "DiT engine: ADSP_LIBRARY_PATH=$dspPath")
         }
         return env

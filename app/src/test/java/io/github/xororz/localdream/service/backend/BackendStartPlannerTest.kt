@@ -241,6 +241,7 @@ class BackendStartPlannerTest {
         ).joinToString(";")
         assertEquals(expectedDsp, plan.environment["ADSP_LIBRARY_PATH"])
         assertEquals(expectedDsp, plan.environment["DSP_LIBRARY_PATH"])
+        assertEquals("1", plan.environment["LOCALDREAM_FAST_KERNELS"])
         val ldLibraryPath = plan.environment.getValue("LD_LIBRARY_PATH")
         assertTrue(ldLibraryPath.contains("/vendor/lib64/sm8750"))
         assertTrue(ldLibraryPath.contains("/vendor/lib64/egl/sm8750"))
